@@ -148,7 +148,7 @@ const TopUp = () => {
         user_id: user.id,
         amount: selectedDenom,
         method: `Thẻ cào ${currentCard.name}`,
-        note: `API: ${activeApi === "thesieure" ? "thesieure.com" : "muathetot.vn"} | Seri: ${serial} | Mã: ${code} | Mệnh giá: ${selectedDenom.toLocaleString("vi-VN")}đ`,
+        note: `API: ${activeApi === "thesieure" ? "thesieure.com" : "?"} | Seri: ${serial} | Mã: ${code} | Mệnh giá: ${selectedDenom.toLocaleString("vi-VN")}đ`,
       })
       .select("id")
       .single();
@@ -260,7 +260,7 @@ const TopUp = () => {
                 <div className="flex items-center justify-between">
                   <h1 className="text-xl font-bold text-foreground">{t("Nạp Thẻ", "Card Top-Up")}</h1>
                   <span className="text-xs border border-primary text-primary px-3 py-1 rounded-full">
-                    {t("API đang hoạt động:", "Active API:")} {activeApi === "thesieure" ? "thesieure.com" : "muathetot.vn"}
+                    {t("API đang hoạt động:", "Active API:")} {activeApi === "thesieure" ? "thesieure.com" : "?"}
                   </span>
                 </div>
                 <div className="grid sm:grid-cols-[160px_1fr] gap-3 items-center">
