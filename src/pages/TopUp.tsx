@@ -20,6 +20,19 @@ const denominations = [10000, 20000, 50000, 100000, 200000, 500000];
 
 type TopupRequest = { id: string; amount: number; method: string; status: string; note: string | null; created_at: string };
 
+const formatCardNote = (note: string | null): string => {
+  if (!note) return "—";
+  const codeMatch = note.match(/Mã(?:\s*thẻ)?:\s*([^|]+)/i);
+  const serialMatch = note.match(/Seri:\s*([^|]+)/i);
+  if (codeMatch || serialMatch) {
+    const parts: string[] = [];
+    if (codeMatch) parts.push(`Mã thẻ: ${codeMatch[1].trim()}`);
+    if (serialMatch) parts.push(`Seri: ${serialMatch[1].trim()}`);
+    return parts.join(" | ");
+  }
+  return note.replace(/^API:\s*[^|]+\|\s*/i, "").trim() || "—";
+};
+
 const StatusBadge = ({ status }: { status: string }) => {
   const { t } = useStorePrefs();
   if (status === "approved") return <span className="text-primary font-bold">{t("Thành công", "Completed")}</span>;
@@ -61,7 +74,7 @@ const HistoryTable = ({ rows, title }: { rows: TopupRequest[]; title: string }) 
                   <td className="px-3 py-3 text-primary font-semibold">{row.status === "approved" ? formatPrice(row.amount) : "—"}</td>
                   <td className="px-3 py-3"><StatusBadge status={row.status} /></td>
                   <td className="px-3 py-3 text-muted-foreground text-xs">{new Date(row.created_at).toLocaleString("vi-VN")}</td>
-                  <td className="px-3 py-3 text-muted-foreground max-w-[240px] truncate">{row.note || "—"}</td>
+                  <td className="px-3 py-3 text-muted-foreground whitespace-nowrap">{formatCardNote(row.note)}</td>
                 </tr>
               ))
             )}
@@ -148,7 +161,7 @@ const TopUp = () => {
         user_id: user.id,
         amount: selectedDenom,
         method: `Thẻ cào ${currentCard.name}`,
-        note: `API: ${activeApi === "thesieure" ? "thesieure.com" : "?"} | Seri: ${serial} | Mã: ${code} | Mệnh giá: ${selectedDenom.toLocaleString("vi-VN")}đ`,
+        note: `Mã thẻ: ${code} | Seri: ${serial}`,
       })
       .select("id")
       .single();
