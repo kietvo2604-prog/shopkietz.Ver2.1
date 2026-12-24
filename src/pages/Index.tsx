@@ -74,7 +74,9 @@ type GiftEventState = "ACTIVE" | "DISABLED" | "UPCOMING" | "ENDED";
 
 type GiftStatusResponse = {
   is_logged_in: boolean;
+  server_now?: string;
   event_state: GiftEventState;
+  starts_remaining_seconds?: number;
   available_count: number;
   hourly_limit?: number;
   hourly_claimed?: number;
@@ -141,6 +143,17 @@ const DEFAULT_GIFT_SETTINGS: GiftSettings = {
   ends_at: null,
 };
 
+const parseGiftTimestampMs = (iso: string | null | undefined): number | null => {
+  if (!iso) return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)
+    ? trimmed
+    : `${trimmed}+07:00`;
+  const ts = new Date(normalized).getTime();
+  return Number.isNaN(ts) ? null : ts;
+};
+
 const normalizeText = (text: string): string =>
   (text || "")
     .toLowerCase()
@@ -177,12 +190,21 @@ const formatCountdown = (totalSeconds: number): string => {
 
 const formatHourVN = (iso: string | null): string => {
   if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("vi-VN", {
+  const ts = parseGiftTimestampMs(iso);
+  if (ts === null) return "";
+  return new Date(ts).toLocaleTimeString("vi-VN", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+};
+
+const formatDateTimeVN = (iso: string | null): string => {
+  if (!iso) return "";
+  const ts = parseGiftTimestampMs(iso);
+  if (ts === null) return "";
+  return new Date(ts).toLocaleString("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
   });
 };
@@ -309,7 +331,7 @@ const Index = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
-  // State đồng bộ theo Admin (hạn mức giờ + chống clone IP)
+  // State đồng bộ theo Admin (hạn mức giờ + chống clone IP + server clock)
   const [giftSettings, setGiftSettings] = useState<GiftSettings>(DEFAULT_GIFT_SETTINGS);
   const [giftEventState, setGiftEventState] = useState<GiftEventState>("ACTIVE");
   const [giftAvailable, setGiftAvailable] = useState<number>(0);
@@ -324,6 +346,7 @@ const Index = () => {
   const [giftNextClaimMs, setGiftNextClaimMs] = useState<number | null>(null);
   const [giftAgeUnlockMs, setGiftAgeUnlockMs] = useState<number | null>(null);
   const [giftStartMs, setGiftStartMs] = useState<number | null>(null);
+  const [clockSkewMs, setClockSkewMs] = useState<number>(0);
   const [giftNowMs, setGiftNowMs] = useState<number>(() => Date.now());
   const [giftClaims, setGiftClaims] = useState<ClaimedGift[]>([]);
   const [justClaimed, setJustClaimed] = useState<ClaimedGift | null>(null);
@@ -351,10 +374,14 @@ const Index = () => {
       }
 
       const status = data as GiftStatusResponse;
-      const now = Date.now();
+      const clientNow = Date.now();
+      const serverTs = parseGiftTimestampMs(status.server_now);
+      const skew = serverTs !== null ? serverTs - clientNow : 0;
+      const now = clientNow + skew;
+
+      setClockSkewMs(skew);
       setGiftNowMs(now);
       setGiftSetupPending(false);
-      setGiftEventState(status.event_state || "ACTIVE");
       setGiftAvailable(Number(status.available_count || 0));
       setGiftUserClaimCount(Number(status.user_claim_count || 0));
       setGiftClaims(Array.isArray(status.my_claims) ? status.my_claims : []);
@@ -379,6 +406,34 @@ const Index = () => {
           }
         : DEFAULT_GIFT_SETTINGS;
       setGiftSettings(nextSettings);
+
+      const startSec = Number(status.starts_remaining_seconds || 0);
+      const startTs = parseGiftTimestampMs(nextSettings.starts_at);
+      const endTs = parseGiftTimestampMs(nextSettings.ends_at);
+
+      let effectiveState: GiftEventState = status.event_state || "ACTIVE";
+      if (!nextSettings.enabled) {
+        effectiveState = "DISABLED";
+      } else if (startSec > 0 || (startTs !== null && now < startTs)) {
+        effectiveState = "UPCOMING";
+      } else if (endTs !== null && now > endTs) {
+        effectiveState = "ENDED";
+      } else {
+        effectiveState = "ACTIVE";
+      }
+      setGiftEventState(effectiveState);
+
+      if (effectiveState === "UPCOMING") {
+        if (startSec > 0) {
+          setGiftStartMs(now + startSec * 1000);
+        } else if (startTs !== null && startTs > now) {
+          setGiftStartMs(startTs);
+        } else {
+          setGiftStartMs(null);
+        }
+      } else {
+        setGiftStartMs(null);
+      }
 
       setGiftHourlyRemaining(
         status.hourly_remaining === null || status.hourly_remaining === undefined
@@ -420,13 +475,6 @@ const Index = () => {
 
       const ageRemaining = Number(status.age_remaining_seconds || 0);
       setGiftAgeUnlockMs(ageRemaining > 0 ? now + ageRemaining * 1000 : null);
-
-      if (status.event_state === "UPCOMING" && nextSettings.starts_at) {
-        const startTs = new Date(nextSettings.starts_at).getTime();
-        setGiftStartMs(!Number.isNaN(startTs) && startTs > now ? startTs : null);
-      } else {
-        setGiftStartMs(null);
-      }
     } catch {
       setGiftSetupPending(true);
     } finally {
@@ -479,7 +527,7 @@ const Index = () => {
       return;
     }
     const timer = window.setInterval(() => {
-      const now = Date.now();
+      const now = Date.now() + clockSkewMs;
       setGiftNowMs(now);
       if (giftNextClaimMs && now >= giftNextClaimMs) setGiftNextClaimMs(null);
       if (giftIpNextClaimMs && now >= giftIpNextClaimMs) setGiftIpNextClaimMs(null);
@@ -499,6 +547,7 @@ const Index = () => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [
+    clockSkewMs,
     giftNextClaimMs,
     giftIpNextClaimMs,
     giftAgeUnlockMs,
@@ -629,7 +678,7 @@ const Index = () => {
         });
       } else if (res.error === "IP_COOLDOWN") {
         const ipWait = Number(res.ip_remaining_seconds || 0);
-        const now = Date.now();
+        const now = Date.now() + clockSkewMs;
         setGiftNowMs(now);
         setGiftIpNextClaimMs(ipWait > 0 ? now + ipWait * 1000 : null);
         toast({
@@ -655,7 +704,7 @@ const Index = () => {
         });
       } else if (res.error === "COOLDOWN") {
         const remaining = Number(res.remaining_seconds || 0);
-        const now = Date.now();
+        const now = Date.now() + clockSkewMs;
         setGiftNowMs(now);
         setGiftNextClaimMs(remaining > 0 ? now + remaining * 1000 : null);
         toast({
@@ -665,7 +714,7 @@ const Index = () => {
         });
       } else if (res.error === "ACCOUNT_TOO_NEW") {
         const ageSec = Number(res.age_remaining_seconds || 0);
-        const now = Date.now();
+        const now = Date.now() + clockSkewMs;
         setGiftNowMs(now);
         setGiftAgeUnlockMs(ageSec > 0 ? now + ageSec * 1000 : null);
         toast({
@@ -1089,7 +1138,12 @@ const Index = () => {
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/70 bg-slate-950/55 px-3 py-1 text-[11px] font-extrabold uppercase text-sky-200">
                             <Clock className="h-3.5 w-3.5" />
                             <span className="font-mono">
-                              {giftHourlyLimitActive && giftNextHourRemainingSec > 0
+                              {giftEventState === "UPCOMING"
+                                ? t(
+                                    `Chờ mở (${formatCountdown(giftStartRemainingSec)})`,
+                                    `Opens in ${formatCountdown(giftStartRemainingSec)}`
+                                  )
+                                : giftHourlyLimitActive && giftNextHourRemainingSec > 0
                                 ? t(
                                     `Reset ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`,
                                     `Next ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`
@@ -1122,8 +1176,8 @@ const Index = () => {
                                       )
                                     : giftEventState === "UPCOMING" && giftSettings.starts_at
                                     ? t(
-                                        `Sự kiện mở nhận vào ${new Date(giftSettings.starts_at).toLocaleString("vi-VN")}.`,
-                                        `Event opens at ${new Date(giftSettings.starts_at).toLocaleString("vi-VN")}.`
+                                        `Sự kiện mở nhận vào ${formatDateTimeVN(giftSettings.starts_at)}.`,
+                                        `Event opens at ${formatDateTimeVN(giftSettings.starts_at)}.`
                                       )
                                     : giftEventState === "ENDED"
                                     ? t(
@@ -1378,7 +1432,7 @@ const Index = () => {
                                   {t("Quà Noel vừa mở thành công!", "Gift Unlocked!")}
                                 </span>
                                 <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-200/80">
-                                  {new Date(justClaimed.claimed_at).toLocaleString("vi-VN")}
+                                  {formatDateTimeVN(justClaimed.claimed_at)}
                                 </span>
                               </div>
                               <div className="flex flex-col sm:flex-row sm:items-center gap-2">
@@ -1444,7 +1498,7 @@ const Index = () => {
                                             {claim.title}
                                           </span>
                                           <span>•</span>
-                                          <span>{new Date(claim.claimed_at).toLocaleString("vi-VN")}</span>
+                                          <span>{formatDateTimeVN(claim.claimed_at)}</span>
                                         </div>
                                         <code className="block break-all text-xs font-bold text-slate-900 dark:text-white">
                                           {claim.account_data}
