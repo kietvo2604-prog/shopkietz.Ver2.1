@@ -47,19 +47,55 @@ export function formatGiftDateTimeVN(raw: string | null | undefined): string {
   }).format(new Date(ms));
 }
 
+export function toVnDateTimeLocalInput(raw: string | null | undefined): string {
+  const ms = parseGiftTimestampMs(raw, true);
+  if (ms === null) return "";
+  const vnDate = new Date(ms + VN_OFFSET_MS);
+  const yyyy = vnDate.getUTCFullYear();
+  const mm = String(vnDate.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(vnDate.getUTCDate()).padStart(2, "0");
+  const hh = String(vnDate.getUTCHours()).padStart(2, "0");
+  const min = String(vnDate.getUTCMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+export function fromVnDateTimeLocalInput(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.length === 16 ? `${trimmed}:00` : trimmed;
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized);
+  const ms = Date.parse(hasTz ? normalized : `${normalized}+07:00`);
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
 export function getVNHourBucketStartMs(nowMs = Date.now()): number {
   const vnDate = new Date(nowMs + VN_OFFSET_MS);
-  const year = vnDate.getUTCFullYear();
-  const month = vnDate.getUTCMonth();
-  const day = vnDate.getUTCDate();
-  const hour = vnDate.getUTCHours();
-  return Date.UTC(year, month, day, hour, 0, 0, 0) - VN_OFFSET_MS;
+  return (
+    Date.UTC(
+      vnDate.getUTCFullYear(),
+      vnDate.getUTCMonth(),
+      vnDate.getUTCDate(),
+      vnDate.getUTCHours(),
+      0,
+      0,
+      0
+    ) - VN_OFFSET_MS
+  );
 }
 
 export function getVNNextDayStartMs(nowMs = Date.now()): number {
   const vnDate = new Date(nowMs + VN_OFFSET_MS);
-  const year = vnDate.getUTCFullYear();
-  const month = vnDate.getUTCMonth();
-  const day = vnDate.getUTCDate();
-  return Date.UTC(year, month, day + 1, 0, 0, 0, 0) - VN_OFFSET_MS;
+  return (
+    Date.UTC(
+      vnDate.getUTCFullYear(),
+      vnDate.getUTCMonth(),
+      vnDate.getUTCDate() + 1,
+      0,
+      0,
+      0,
+      0
+    ) - VN_OFFSET_MS
+  );
 }
