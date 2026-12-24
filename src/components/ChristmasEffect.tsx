@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useStorePrefs } from "@/contexts/StorePrefsContext";
-import { Snowflake } from "lucide-react";
+import { Moon, Snowflake, Sun } from "lucide-react";
 
 type SnowflakeItem = {
   id: number;
@@ -15,48 +15,309 @@ type SnowflakeItem = {
   glyph: string | null;
 };
 
+type StarItem = {
+  id: number;
+  left: number;
+  top: number;
+  size: number;
+  delay: number;
+  duration: number;
+};
+
+type StreetBulb = {
+  id: number;
+  leftPct: number;
+  topPx: number;
+  color: string;
+  glow: string;
+  delay: number;
+};
+
 type FlakeStyle = CSSProperties & {
   "--xmas-sway": string;
   "--xmas-rot": string;
 };
 
 const SNOW_STORAGE_KEY = "shopkietz_xmas_snow";
+const NIGHT_STORAGE_KEY = "shopkietz_xmas_night";
 
-const SNOWFLAKES: SnowflakeItem[] = Array.from({ length: 45 }, (_, i) => {
+const SNOWFLAKES: SnowflakeItem[] = Array.from({ length: 48 }, (_, i) => {
   const left = (i * 37 + 11) % 98;
   const isGlyph = i % 3 === 0;
-  const size = isGlyph ? 11 + (i % 5) * 2.5 : 4 + (i % 4) * 1.6;
+  const size = isGlyph ? 11 + (i % 5) * 2.5 : 4 + (i % 4) * 1.7;
   const duration = 8.5 + (i % 7) * 1.8;
   const delay = -((i * 2.7) % 16);
   const direction = i % 2 === 0 ? 1 : -1;
   const sway = direction * (18 + (i % 5) * 8);
   const rot = direction * (150 + (i % 4) * 70);
-  const opacity = isGlyph ? 0.62 + (i % 4) * 0.08 : 0.72 + (i % 3) * 0.09;
+  const opacity = isGlyph ? 0.68 + (i % 4) * 0.08 : 0.78 + (i % 3) * 0.07;
   const glyph = isGlyph ? (i % 6 === 0 ? "❄" : "❅") : null;
   return { id: i, left, size, duration, delay, sway, rot, opacity, glyph };
 });
 
-const BULB_COLORS = [
-  { color: "#ef4444", glow: "rgba(239,68,68,0.8)" },
-  { color: "#facc15", glow: "rgba(250,204,21,0.8)" },
-  { color: "#22c55e", glow: "rgba(34,197,94,0.8)" },
-  { color: "#38bdf8", glow: "rgba(56,189,248,0.8)" },
+const SKY_STARS: StarItem[] = Array.from({ length: 28 }, (_, i) => ({
+  id: i,
+  left: (i * 29 + 5) % 96 + 2,
+  top: (i * 13 + 3) % 28 + 2,
+  size: i % 4 === 0 ? 3 : 2,
+  delay: (i * 0.43) % 3,
+  duration: 1.8 + (i % 4) * 0.55,
+}));
+
+const BULB_PALETTE = [
+  { color: "#fde047", glow: "rgba(253, 224, 71, 0.92)" },
+  { color: "#ff4d4f", glow: "rgba(255, 77, 79, 0.9)" },
+  { color: "#4ade80", glow: "rgba(74, 222, 128, 0.88)" },
+  { color: "#fb923c", glow: "rgba(251, 146, 60, 0.9)" },
+  { color: "#38bdf8", glow: "rgba(56, 189, 248, 0.88)" },
 ];
 
-const TOP_BULBS = Array.from({ length: 24 }, (_, i) => ({
-  id: i,
-  ...BULB_COLORS[i % BULB_COLORS.length],
-  delay: (i % 2) * 0.65 + (i % 3) * 0.15,
-  drop: i % 2 === 0 ? 2 : 5,
-}));
+// Tính toán vị trí bóng đèn khớp chính xác lên đường cong Bezier bậc 2 của dây đèn
+const SPAN_COUNT = 4;
+const SPAN_WIDTH = 300;
+const VIEW_W = 1200;
+const Y_END = 4;
+const Y_CTRL = 42;
+const T_POSITIONS = [0.16, 0.33, 0.5, 0.67, 0.84];
+
+const STREET_BULBS: StreetBulb[] = Array.from({ length: SPAN_COUNT }, (_, span) =>
+  T_POSITIONS.map((t, idx) => {
+    const x = span * SPAN_WIDTH + t * SPAN_WIDTH;
+    const y = (1 - t) * (1 - t) * Y_END + 2 * (1 - t) * t * Y_CTRL + t * t * Y_END;
+    const globalIndex = span * T_POSITIONS.length + idx;
+    const palette = BULB_PALETTE[globalIndex % BULB_PALETTE.length];
+    return {
+      id: globalIndex,
+      leftPct: (x / VIEW_W) * 100,
+      topPx: y,
+      color: palette.color,
+      glow: palette.glow,
+      delay: (globalIndex % 3) * 0.45 + (globalIndex % 2) * 0.25,
+    };
+  })
+).flat();
+
+const StreetLampPost = ({
+  side,
+  nightMode,
+}: {
+  side: "left" | "right";
+  nightMode: boolean;
+}) => {
+  const isRight = side === "right";
+  const idPrefix = `xmas-lamp-${side}`;
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none fixed bottom-0 hidden md:block ${
+        isRight ? "right-0 lg:right-1" : "left-0 lg:left-1"
+      }`}
+      style={{
+        zIndex: 36,
+        width: "120px",
+        height: "430px",
+        transform: isRight ? "scaleX(-1)" : undefined,
+      }}
+    >
+      {/* Quầng sáng vàng ấm tỏa rộng xung quanh chụp đèn */}
+      <div
+        className="xmas-lamp-halo absolute rounded-full"
+        style={{
+          left: "8px",
+          top: "26px",
+          width: "190px",
+          height: "190px",
+          marginLeft: "-28px",
+          marginTop: "-18px",
+          background: nightMode
+            ? "radial-gradient(circle, rgba(254, 240, 138, 0.72) 0%, rgba(251, 191, 36, 0.42) 28%, rgba(245, 158, 11, 0.16) 54%, transparent 74%)"
+            : "radial-gradient(circle, rgba(254, 240, 138, 0.52) 0%, rgba(251, 191, 36, 0.26) 32%, rgba(245, 158, 11, 0.08) 58%, transparent 74%)",
+        }}
+      />
+
+      {/* Luồng ánh sáng hắt xuống dưới mặt tuyết */}
+      <div
+        className="absolute"
+        style={{
+          left: "18px",
+          top: "126px",
+          width: "124px",
+          height: "290px",
+          clipPath: "polygon(36% 0%, 64% 0%, 100% 100%, 0% 100%)",
+          background: nightMode
+            ? "linear-gradient(180deg, rgba(254, 240, 138, 0.28) 0%, rgba(251, 191, 36, 0.10) 58%, transparent 100%)"
+            : "linear-gradient(180deg, rgba(253, 224, 71, 0.18) 0%, rgba(251, 191, 36, 0.05) 55%, transparent 100%)",
+        }}
+      />
+
+      {/* Cột đèn đường cổ điển + vòng lá Noel + tuyết phủ */}
+      <svg
+        viewBox="0 0 120 430"
+        className="relative h-full w-full drop-shadow-[0_6px_14px_rgba(15,23,42,0.35)]"
+      >
+        <defs>
+          <radialGradient id={`${idPrefix}-glass`} cx="50%" cy="42%" r="58%">
+            <stop offset="0%" stopColor="#fffef0" />
+            <stop offset="45%" stopColor="#fde047" />
+            <stop offset="85%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#d97706" />
+          </radialGradient>
+          <linearGradient id={`${idPrefix}-pole`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0f172a" />
+            <stop offset="42%" stopColor="#334155" />
+            <stop offset="100%" stopColor="#090d16" />
+          </linearGradient>
+        </defs>
+
+        {/* Đụn tuyết nhỏ dưới chân cột đèn */}
+        <ellipse cx="32" cy="424" rx="34" ry="11" fill="#e2e8f0" opacity="0.95" />
+        <ellipse cx="30" cy="421" rx="26" ry="7" fill="#ffffff" />
+
+        {/* Đế cột đèn gang cổ */}
+        <path
+          d="M14 422 L50 422 L45 384 L39 368 L25 368 L19 384 Z"
+          fill={`url(#${idPrefix}-pole)`}
+        />
+        <rect x="17" y="382" width="30" height="5" rx="2" fill="#475569" />
+        <rect x="22" y="365" width="20" height="5" rx="2" fill="#475569" />
+
+        {/* Thân cột */}
+        <rect x="28" y="64" width="8" height="304" fill={`url(#${idPrefix}-pole)`} />
+        <circle cx="32" cy="240" r="7" fill="#334155" />
+        <circle cx="32" cy="60" r="6" fill="#334155" />
+        <polygon points="32,36 28,56 36,56" fill="#1e293b" />
+
+        {/* Vòng lá thông & nơ đỏ Noel quấn quanh thân đèn */}
+        <g transform="translate(32, 165)">
+          <circle cx="0" cy="0" r="14" fill="none" stroke="#15803d" strokeWidth="7" />
+          <circle cx="0" cy="0" r="14" fill="none" stroke="#166534" strokeWidth="3" strokeDasharray="3 4" />
+          <circle cx="-11" cy="-4" r="2.2" fill="#ef4444" />
+          <circle cx="10" cy="-6" r="2.2" fill="#facc15" />
+          <circle cx="11" cy="7" r="2.2" fill="#ef4444" />
+          <circle cx="-9" cy="9" r="2.2" fill="#fde047" />
+          {/* Nơ đỏ */}
+          <path d="M0 10 L-10 2 L-8 14 Z" fill="#dc2626" />
+          <path d="M0 10 L10 2 L8 14 Z" fill="#ef4444" />
+          <path d="M-2 11 L-7 26 L-2 22 Z" fill="#b91c1c" />
+          <path d="M2 11 L7 26 L2 22 Z" fill="#dc2626" />
+          <circle cx="0" cy="10" r="3" fill="#991b1b" />
+        </g>
+
+        {/* Tay đèn uốn cong vươn vào phía trong trang */}
+        <path
+          d="M34 86 C46 56, 78 52, 82 76"
+          fill="none"
+          stroke="#1e293b"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M34 114 C48 106, 56 88, 60 72"
+          fill="none"
+          stroke="#334155"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+        <circle cx="64" cy="64" r="4" fill="#334155" />
+
+        {/* Đèn lồng lục giác treo */}
+        <g transform="translate(82, 74)">
+          <line x1="0" y1="0" x2="0" y2="9" stroke="#0f172a" strokeWidth="2.5" />
+          {/* Chóp mái đèn */}
+          <circle cx="0" cy="10" r="3.2" fill="#334155" />
+          <polygon points="0,11 -22,25 22,25" fill="#1e293b" />
+          {/* Tuyết đọng trên mái đèn */}
+          <path
+            d="M-20 24 Q-10 15 0 11 Q10 15 20 24 Q10 20 0 22 Q-10 20 -20 24 Z"
+            fill="#f8fafc"
+          />
+
+          {/* Bóng kính phát sáng */}
+          <polygon
+            points="-17,25 17,25 12,56 -12,56"
+            fill={`url(#${idPrefix}-glass)`}
+            className="xmas-lamp-glass"
+          />
+          <circle cx="0" cy="40" r="6" fill="#ffffff" opacity="0.85" />
+
+          {/* Khung sắt bảo vệ đèn */}
+          <polygon
+            points="-17,25 17,25 12,56 -12,56"
+            fill="none"
+            stroke="#0f172a"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <line x1="-6" y1="25" x2="-4" y2="56" stroke="#0f172a" strokeWidth="1.6" />
+          <line x1="6" y1="25" x2="4" y2="56" stroke="#0f172a" strokeWidth="1.6" />
+          <polygon points="-14,56 14,56 9,63 -9,63" fill="#1e293b" />
+          <circle cx="0" cy="66" r="2.6" fill="#334155" />
+        </g>
+
+        {/* Tuyết bám nhẹ trên đầu cột */}
+        <path d="M24 62 Q32 54 40 62 Z" fill="#f8fafc" opacity="0.95" />
+      </svg>
+    </div>
+  );
+};
+
+const MobileCornerLantern = ({
+  side,
+  nightMode,
+}: {
+  side: "left" | "right";
+  nightMode: boolean;
+}) => (
+  <div
+    aria-hidden="true"
+    className={`pointer-events-none fixed top-[34px] md:hidden ${
+      side === "left" ? "left-1" : "right-1"
+    }`}
+    style={{ zIndex: 38 }}
+  >
+    <div
+      className="xmas-lamp-halo absolute -left-5 -top-1 h-20 w-20 rounded-full"
+      style={{
+        background: nightMode
+          ? "radial-gradient(circle, rgba(254, 240, 138, 0.72) 0%, rgba(251, 191, 36, 0.25) 45%, transparent 72%)"
+          : "radial-gradient(circle, rgba(254, 240, 138, 0.45) 0%, transparent 70%)",
+      }}
+    />
+    <svg viewBox="0 0 40 54" className="relative h-12 w-10 drop-shadow-md">
+      <line x1="20" y1="0" x2="20" y2="10" stroke="#0f172a" strokeWidth="2.5" />
+      <polygon points="20,10 6,21 34,21" fill="#1e293b" />
+      <path d="M8 20 Q14 13 20 10 Q26 13 32 20 Z" fill="#f8fafc" />
+      <polygon points="9,21 31,21 27,44 13,44" fill="#fde047" className="xmas-lamp-glass" />
+      <circle cx="20" cy="32" r="5" fill="#ffffff" opacity="0.9" />
+      <polygon
+        points="9,21 31,21 27,44 13,44"
+        fill="none"
+        stroke="#0f172a"
+        strokeWidth="2"
+      />
+      <polygon points="11,44 29,44 24,50 16,50" fill="#1e293b" />
+    </svg>
+  </div>
+);
 
 const ChristmasEffect = () => {
   const { pathname } = useLocation();
   const { t } = useStorePrefs();
+
   const [snowEnabled, setSnowEnabled] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     try {
       return window.localStorage.getItem(SNOW_STORAGE_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  });
+
+  const [nightMode, setNightMode] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      return window.localStorage.getItem(NIGHT_STORAGE_KEY) !== "off";
     } catch {
       return true;
     }
@@ -69,6 +330,14 @@ const ChristmasEffect = () => {
       // Bỏ qua nếu trình duyệt chặn localStorage
     }
   }, [snowEnabled]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NIGHT_STORAGE_KEY, nightMode ? "on" : "off");
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }, [nightMode]);
 
   // Ẩn hiệu ứng ở trang quản trị Admin để dễ thao tác bảng dữ liệu
   if (pathname.startsWith("/admin")) {
@@ -89,14 +358,34 @@ const ChristmasEffect = () => {
             transform: translate3d(calc(var(--xmas-sway) * -0.4), 112vh, 0) rotate(var(--xmas-rot));
           }
         }
-        @keyframes xmas-global-twinkle {
+        @keyframes xmas-street-twinkle {
           0%, 100% {
             opacity: 1;
-            transform: scale(1.12);
+            transform: translateX(-50%) scale(1.08);
           }
           50% {
-            opacity: 0.4;
-            transform: scale(0.88);
+            opacity: 0.55;
+            transform: translateX(-50%) scale(0.92);
+          }
+        }
+        @keyframes xmas-lamp-breathe {
+          0%, 100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+          50% {
+            opacity: 0.86;
+            transform: scale(1.04);
+          }
+        }
+        @keyframes xmas-star-twinkle {
+          0%, 100% {
+            opacity: 0.92;
+            transform: scale(1.1);
+          }
+          50% {
+            opacity: 0.25;
+            transform: scale(0.75);
           }
         }
         @keyframes xmas-global-santa {
@@ -105,7 +394,7 @@ const ChristmasEffect = () => {
             opacity: 0;
           }
           5% {
-            opacity: 0.92;
+            opacity: 0.95;
           }
           24% {
             transform: translate3d(68vw, -12px, 0);
@@ -117,7 +406,7 @@ const ChristmasEffect = () => {
             transform: translate3d(-14vw, -9px, 0);
           }
           82% {
-            opacity: 0.92;
+            opacity: 0.95;
           }
           88%, 100% {
             transform: translate3d(-32vw, 0px, 0);
@@ -139,26 +428,30 @@ const ChristmasEffect = () => {
         }
         .xmas-global-dot {
           border-radius: 9999px;
-          background: radial-gradient(circle at 35% 35%, #ffffff 0%, #bae6fd 58%, #60a5fa 100%);
-          box-shadow: 0 0 6px rgba(59, 130, 246, 0.42);
+          background: radial-gradient(circle at 35% 35%, #ffffff 0%, #dbeafe 60%, #93c5fd 100%);
+          box-shadow: 0 0 8px rgba(255, 255, 255, 0.9), 0 0 4px rgba(59, 130, 246, 0.45);
         }
         .xmas-global-glyph {
-          color: #3b82f6;
+          color: #eff6ff;
           line-height: 1;
-          text-shadow: 0 0 5px rgba(186, 230, 253, 0.95), 0 1px 2px rgba(30, 64, 175, 0.2);
+          text-shadow: 0 0 6px rgba(186, 230, 253, 0.95), 0 1px 3px rgba(30, 58, 138, 0.55);
         }
-        .dark .xmas-global-glyph {
-          color: #e0f2fe;
-          text-shadow: 0 0 7px rgba(186, 230, 253, 0.9);
+        .xmas-street-bulb {
+          animation: xmas-street-twinkle 1.6s ease-in-out infinite;
         }
-        .xmas-global-bulb {
-          animation: xmas-global-twinkle 1.4s ease-in-out infinite;
+        .xmas-lamp-halo {
+          animation: xmas-lamp-breathe 3.2s ease-in-out infinite;
+        }
+        .xmas-lamp-glass {
+          animation: xmas-lamp-breathe 2.6s ease-in-out infinite;
+        }
+        .xmas-star {
+          animation: xmas-star-twinkle 2.4s ease-in-out infinite;
         }
         .xmas-global-santa {
           position: fixed;
-          top: 108px;
+          top: 96px;
           left: 0;
-          z-index: 35;
           pointer-events: none;
           animation: xmas-global-santa 26s linear infinite;
           will-change: transform, opacity;
@@ -169,42 +462,123 @@ const ChristmasEffect = () => {
         @media (prefers-reduced-motion: reduce) {
           .xmas-global-flake,
           .xmas-global-santa,
-          .xmas-global-spin {
+          .xmas-global-spin,
+          .xmas-street-bulb,
+          .xmas-lamp-halo,
+          .xmas-lamp-glass,
+          .xmas-star {
             animation: none;
           }
         }
       `}</style>
 
+      {/* Lớp bầu không khí đêm Giáng Sinh (tâm sáng rõ để dễ đọc giá, viền xanh đêm để nổi đèn vàng) */}
+      {nightMode && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 overflow-hidden"
+          style={{ zIndex: 28 }}
+        >
+          <div
+            className="absolute inset-0 dark:opacity-55"
+            style={{
+              background:
+                "radial-gradient(ellipse 68% 64% at 50% 52%, rgba(15, 23, 42, 0.03) 0%, rgba(15, 23, 42, 0.16) 56%, rgba(6, 13, 34, 0.44) 85%, rgba(3, 8, 24, 0.6) 100%)",
+            }}
+          />
+          <div
+            className="absolute inset-x-0 top-0 h-52"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(5, 11, 30, 0.48) 0%, rgba(8, 17, 42, 0.2) 45%, transparent 100%)",
+            }}
+          />
+          {SKY_STARS.map((star) => (
+            <span
+              key={star.id}
+              className="xmas-star absolute rounded-full bg-white"
+              style={{
+                left: `${star.left}%`,
+                top: `${star.top}%`,
+                width: `${star.size}px`,
+                height: `${star.size}px`,
+                boxShadow: "0 0 8px 1px rgba(255, 255, 255, 0.9)",
+                animationDelay: `${star.delay}s`,
+                animationDuration: `${star.duration}s`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* 2 cột đèn đường Giáng Sinh cổ điển hai bên màn hình (PC / Tablet) */}
+      <StreetLampPost side="left" nightMode={nightMode} />
+      <StreetLampPost side="right" nightMode={nightMode} />
+
+      {/* 2 đèn lồng treo gọn trên điện thoại */}
+      <MobileCornerLantern side="left" nightMode={nightMode} />
+      <MobileCornerLantern side="right" nightMode={nightMode} />
+
+      {/* Dây đèn đường nháy đa màu dạng võng sát mép trên (không cản thao tác click) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[56px] overflow-visible"
+        style={{ zIndex: 42 }}
+      >
+        <svg
+          viewBox="0 0 1200 56"
+          preserveAspectRatio="none"
+          className="h-[56px] w-full"
+        >
+          {/* Viền lá thông xanh mờ chạy theo dây */}
+          <path
+            d="M0,4 Q150,42 300,4 Q450,42 600,4 Q750,42 900,4 Q1050,42 1200,4"
+            fill="none"
+            stroke="#14532d"
+            strokeWidth="6"
+            strokeLinecap="round"
+            opacity="0.78"
+          />
+          {/* Dây điện chính */}
+          <path
+            d="M0,4 Q150,42 300,4 Q450,42 600,4 Q750,42 900,4 Q1050,42 1200,4"
+            fill="none"
+            stroke="#0f172a"
+            strokeWidth="2.2"
+          />
+        </svg>
+
+        {STREET_BULBS.map((bulb) => (
+          <div
+            key={bulb.id}
+            className="xmas-street-bulb absolute flex flex-col items-center"
+            style={{
+              left: `${bulb.leftPct}%`,
+              top: `${bulb.topPx - 1}px`,
+              animationDelay: `${bulb.delay}s`,
+            }}
+          >
+            {/* Đui đèn tối màu */}
+            <span className="block h-[4px] w-[5px] rounded-t-xs bg-slate-900" />
+            {/* Bóng đèn tròn phát quang */}
+            <span
+              className="block h-[12px] w-[10px] rounded-b-full rounded-t-[4px]"
+              style={{
+                background: `radial-gradient(circle at 42% 35%, #ffffff 0%, ${bulb.color} 55%, ${bulb.color} 100%)`,
+                boxShadow: `0 0 10px 3px ${bulb.glow}, 0 0 20px 5px ${bulb.glow}`,
+              }}
+            />
+          </div>
+        ))}
+      </div>
+
       {snowEnabled && (
         <>
-          {/* Dây đèn nháy mảnh sát mép trên màn hình */}
+          {/* Lớp tuyết rơi toàn màn hình */}
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed inset-x-0 top-0 z-40 h-4 overflow-hidden"
-          >
-            <div className="h-[1.5px] w-full bg-emerald-800/60 dark:bg-emerald-400/50" />
-            <div className="flex items-start justify-between px-2">
-              {TOP_BULBS.map((bulb) => (
-                <span
-                  key={bulb.id}
-                  className="xmas-global-bulb block rounded-full"
-                  style={{
-                    width: "6px",
-                    height: "8px",
-                    marginTop: `${bulb.drop}px`,
-                    backgroundColor: bulb.color,
-                    boxShadow: `0 0 7px 1px ${bulb.glow}`,
-                    animationDelay: `${bulb.delay}s`,
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Lớp tuyết rơi toàn web (không cản click) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-40 overflow-hidden"
+            className="pointer-events-none fixed inset-0 overflow-hidden"
+            style={{ zIndex: 39 }}
           >
             {SNOWFLAKES.map((flake) => {
               const style: FlakeStyle = {
@@ -233,36 +607,60 @@ const ChristmasEffect = () => {
             })}
           </div>
 
-          {/* Xe trượt tuyết ông già Noel bay ngang */}
+          {/* Xe trượt tuyết ông già Noel bay ngang trời đêm */}
           <div
             aria-hidden="true"
-            className="xmas-global-santa hidden items-center gap-1 text-xl drop-shadow-md sm:flex md:text-2xl"
+            className="xmas-global-santa hidden items-center gap-1 text-xl drop-shadow-[0_0_10px_rgba(253,224,71,0.6)] sm:flex md:text-2xl"
+            style={{ zIndex: 35 }}
           >
             <span>🦌</span>
             <span>🦌</span>
             <span>🛷</span>
             <span>🎅</span>
-            <span className="text-sm text-amber-400">✨</span>
+            <span className="text-sm text-amber-300">✨</span>
           </div>
         </>
       )}
 
-      {/* Nút bật/tắt hiệu ứng Noel ở góc dưới trái (né mascot và KietzBadge góc phải) */}
-      <button
-        type="button"
-        onClick={() => setSnowEnabled((prev) => !prev)}
-        aria-pressed={snowEnabled}
-        className={`fixed bottom-4 left-4 z-50 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition ${
-          snowEnabled
-            ? "border-red-300 bg-white/95 text-red-600 hover:bg-red-50 dark:border-red-500/50 dark:bg-slate-900/90 dark:text-red-300"
-            : "border-border bg-card/95 text-muted-foreground hover:border-primary hover:text-foreground"
-        }`}
+      {/* Cụm nút bật/tắt Tuyết & Đêm Noel ở góc dưới trái (né mascot góc phải) */}
+      <div
+        className="fixed bottom-4 left-4 flex flex-wrap items-center gap-1.5"
+        style={{ zIndex: 45 }}
       >
-        <Snowflake
-          className={`h-3.5 w-3.5 ${snowEnabled ? "xmas-global-spin text-sky-500" : ""}`}
-        />
-        <span>{snowEnabled ? t("Tuyết: Bật", "Snow: On") : t("Tuyết: Tắt", "Snow: Off")}</span>
-      </button>
+        <button
+          type="button"
+          onClick={() => setSnowEnabled((prev) => !prev)}
+          aria-pressed={snowEnabled}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition ${
+            snowEnabled
+              ? "border-red-300 bg-white/95 text-red-600 hover:bg-red-50 dark:border-red-500/50 dark:bg-slate-900/90 dark:text-red-300"
+              : "border-border bg-card/95 text-muted-foreground hover:border-primary hover:text-foreground"
+          }`}
+        >
+          <Snowflake
+            className={`h-3.5 w-3.5 ${snowEnabled ? "xmas-global-spin text-sky-500" : ""}`}
+          />
+          <span>{snowEnabled ? t("Tuyết: Bật", "Snow: On") : t("Tuyết: Tắt", "Snow: Off")}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setNightMode((prev) => !prev)}
+          aria-pressed={nightMode}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur-sm transition ${
+            nightMode
+              ? "border-amber-400/80 bg-slate-900/90 text-amber-300 hover:bg-slate-800"
+              : "border-border bg-card/95 text-muted-foreground hover:border-primary hover:text-foreground"
+          }`}
+        >
+          {nightMode ? (
+            <Moon className="h-3.5 w-3.5 text-amber-300" />
+          ) : (
+            <Sun className="h-3.5 w-3.5 text-amber-500" />
+          )}
+          <span>{nightMode ? t("Đêm Noel: Bật", "Night: On") : t("Đêm Noel: Tắt", "Night: Off")}</span>
+        </button>
+      </div>
     </>
   );
 };
