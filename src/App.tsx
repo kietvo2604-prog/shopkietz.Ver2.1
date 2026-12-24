@@ -34,6 +34,7 @@ import TopupNotifier from "./components/TopupNotifier";
 import KietzBadge from "./components/KietzBadge";
 import PageLoader from "./components/PageLoader";
 import WalkingMascot from "./components/WalkingMascot";
+import ChristmasEffect from "./components/ChristmasEffect";
 
 const queryClient = new QueryClient();
 
@@ -99,6 +100,7 @@ const App = () => (
           <BrowserRouter>
             <PageLoader />
             <RouteMascot />
+            <ChristmasEffect />
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/nap-tien" element={<Navigate to="/nap-the" replace />} />
