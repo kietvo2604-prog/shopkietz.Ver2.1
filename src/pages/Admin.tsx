@@ -15,6 +15,7 @@ import AdminShopSettings from "@/components/admin/AdminShopSettings";
 import AdminBoostOrders from "@/components/admin/AdminBoostOrders";
 import AdminCardApiSettings from "@/components/admin/AdminCardApiSettings";
 import AdminRobuxOrders from "@/components/admin/AdminRobuxOrders";
+import AdminChristmasGifts from "@/components/admin/AdminChristmasGifts";
 
 type Tab = "overview" | "users" | "topups" | "products" | "orders" | "categories" | "discounts" | "ctv" | "shop_settings" | "boost_orders" | "card_api" | "robux_orders";
 
