@@ -5,7 +5,7 @@ import Footer from "@/components/Footer";
 import WelcomePopup from "@/components/WelcomePopup";
 import { supabase } from "@/integrations/supabase/client";
 import { useStorePrefs } from "@/contexts/StorePrefsContext";
-import { Gift, Loader2, Package, Sparkles } from "lucide-react";
+import { Gift, Loader2, Package, Snowflake, Sparkles } from "lucide-react";
 
 type Category = {
   id: string;
@@ -27,19 +27,42 @@ type Product = {
   account_availability?: string | null;
 };
 
+const normalizeText = (text: string): string =>
+  (text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .trim();
+
 const isChristmasGiftCategory = (category: Category): boolean => {
-  const slug = (category.slug || "").toLowerCase();
-  const name = (category.name || "").toLowerCase();
+  const slug = normalizeText(category.slug);
+  const name = normalizeText(category.name);
   return (
     slug === "qua-tang-giang-sinh" ||
     slug.includes("giang-sinh") ||
     slug.includes("noel") ||
     slug.includes("christmas") ||
-    name.includes("giáng sinh") ||
+    slug.includes("xmas") ||
+    name.includes("giang sinh") ||
     name.includes("noel") ||
-    name.includes("christmas")
+    name.includes("christmas") ||
+    name.includes("xmas")
   );
 };
+
+const GIFT_BULB_COLORS = [
+  { color: "#fde047", glow: "rgba(253, 224, 71, 0.95)" },
+  { color: "#ff4d4f", glow: "rgba(255, 77, 79, 0.95)" },
+  { color: "#4ade80", glow: "rgba(74, 222, 128, 0.95)" },
+  { color: "#38bdf8", glow: "rgba(56, 189, 248, 0.95)" },
+];
+
+const GIFT_STRIP_BULBS = Array.from({ length: 16 }, (_, i) => ({
+  id: i,
+  ...GIFT_BULB_COLORS[i % GIFT_BULB_COLORS.length],
+  delay: (i % 4) * 0.3,
+}));
 
 const extractSettingText = (raw: unknown): string => {
   if (raw == null) return "";
@@ -183,51 +206,101 @@ const Index = () => {
       <style>{`
         @keyframes xmas-gift-glow {
           0%, 100% {
-            box-shadow: 0 6px 22px rgba(220, 38, 38, 0.2), 0 0 0 1px rgba(250, 204, 21, 0.45);
+            box-shadow: 0 8px 28px rgba(220, 38, 38, 0.34), 0 0 0 2px rgba(250, 204, 21, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.2);
           }
           50% {
-            box-shadow: 0 8px 28px rgba(220, 38, 38, 0.34), 0 0 0 2px rgba(253, 224, 71, 0.68);
+            box-shadow: 0 10px 36px rgba(239, 68, 68, 0.56), 0 0 22px rgba(253, 224, 71, 0.52), 0 0 0 2.5px rgba(254, 240, 138, 0.95);
           }
         }
+        @keyframes xmas-gift-shimmer {
+          0% { transform: translateX(-130%); }
+          60%, 100% { transform: translateX(130%); }
+        }
+        @keyframes xmas-gift-wiggle {
+          0%, 82%, 100% { transform: rotate(0deg) scale(1); }
+          86% { transform: rotate(-10deg) scale(1.1); }
+          90% { transform: rotate(10deg) scale(1.1); }
+          94% { transform: rotate(-6deg) scale(1.05); }
+        }
         @keyframes xmas-mini-twinkle {
-          0%, 100% { opacity: 1; transform: scale(1.08); }
-          50% { opacity: 0.45; transform: scale(0.9); }
+          0%, 100% { opacity: 1; transform: scale(1.14); }
+          50% { opacity: 0.42; transform: scale(0.86); }
         }
         .xmas-mini-bulb {
-          animation: xmas-mini-twinkle 1.5s ease-in-out infinite;
+          animation: xmas-mini-twinkle 1.4s ease-in-out infinite;
         }
-        .xmas-gift-section {
-          background: linear-gradient(135deg, rgba(254, 242, 242, 0.96) 0%, #ffffff 48%, rgba(236, 253, 245, 0.94) 100%);
-          border: 2px solid rgba(220, 38, 38, 0.72);
-          animation: xmas-gift-glow 3.2s ease-in-out infinite;
-        }
-        .dark .xmas-gift-section {
-          background: linear-gradient(135deg, rgba(69, 10, 10, 0.52) 0%, rgba(15, 23, 42, 0.94) 50%, rgba(6, 78, 59, 0.38) 100%);
-          border-color: rgba(248, 113, 113, 0.65);
-        }
-        html.xmas-night .xmas-gift-section {
-          background: linear-gradient(135deg, rgba(127, 29, 29, 0.94) 0%, #0f1e3d 52%, rgba(20, 83, 45, 0.92) 100%);
-          border-color: rgba(253, 224, 71, 0.72);
-        }
-        html.xmas-night .xmas-gift-banner-sub {
-          color: #fde68a;
-        }
-        html.xmas-night .xmas-gift-empty {
-          background: rgba(15, 23, 42, 0.72);
-          border-color: rgba(253, 224, 71, 0.45);
-          color: #f8fafc;
+        .xmas-gift-wiggle {
+          animation: xmas-gift-wiggle 3.2s ease-in-out infinite;
+          transform-origin: center;
         }
         .xmas-gift-tab {
-          background: linear-gradient(90deg, #b91c1c 0%, #dc2626 55%, #15803d 100%);
-          border-color: rgba(253, 224, 71, 0.85);
-          color: #ffffff;
-          box-shadow: 0 3px 12px rgba(220, 38, 38, 0.28);
+          position: relative;
+          overflow: hidden;
+          background: linear-gradient(100deg, #b91c1c 0%, #ef4444 48%, #15803d 100%) !important;
+          border: 2px solid #fde047 !important;
+          color: #ffffff !important;
+          box-shadow: 0 4px 14px rgba(220, 38, 38, 0.48), 0 0 12px rgba(250, 204, 21, 0.35);
+        }
+        .xmas-gift-tab::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.4) 50%, transparent 78%);
+          transform: translateX(-130%);
+          animation: xmas-gift-shimmer 2.8s ease-in-out infinite;
+          pointer-events: none;
         }
         .xmas-gift-tab:hover {
-          filter: brightness(1.06);
+          filter: brightness(1.08);
+          transform: translateY(-1px);
         }
         .xmas-gift-tab-active {
-          box-shadow: 0 0 0 2px #fde047, 0 5px 16px rgba(220, 38, 38, 0.42);
+          box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.85), 0 6px 20px rgba(220, 38, 38, 0.6) !important;
+        }
+        .xmas-gift-section {
+          position: relative;
+          overflow: hidden;
+          background: linear-gradient(145deg, #fef2f2 0%, #fffbeb 48%, #ecfdf5 100%);
+          border: 2px solid #facc15;
+          animation: xmas-gift-glow 3s ease-in-out infinite;
+        }
+        .dark .xmas-gift-section,
+        html.xmas-night .xmas-gift-section {
+          background: linear-gradient(145deg, #450a0a 0%, #101f40 50%, #064e3b 100%);
+          border-color: #fde047;
+        }
+        .xmas-gift-marquee {
+          background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 38%, #b91c1c 68%, #166534 100%);
+          border-bottom: 1.5px solid rgba(253, 224, 71, 0.65);
+        }
+        .xmas-gift-empty {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(254, 242, 242, 0.92) 100%);
+          border: 2px dashed rgba(220, 38, 38, 0.55);
+        }
+        .dark .xmas-gift-empty,
+        html.xmas-night .xmas-gift-empty {
+          background: linear-gradient(180deg, rgba(15, 23, 42, 0.88) 0%, rgba(69, 10, 10, 0.55) 100%);
+          border-color: rgba(253, 224, 71, 0.65);
+          color: #f8fafc;
+        }
+        html.xmas-night .xmas-gift-empty-title {
+          color: #fef08a !important;
+        }
+        html.xmas-night .xmas-gift-empty-sub {
+          color: #e2e8f0 !important;
+        }
+        /* Tự đổi thanh header/nút dùng brand-gradient bên trong ProductSection sang đỏ–vàng Noel */
+        .xmas-gift-product-wrap .brand-gradient {
+          background: linear-gradient(90deg, #b91c1c 0%, #dc2626 55%, #d97706 100%) !important;
+          border-color: rgba(253, 224, 71, 0.55) !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .xmas-mini-bulb,
+          .xmas-gift-wiggle,
+          .xmas-gift-tab::after,
+          .xmas-gift-section {
+            animation: none;
+          }
         }
       `}</style>
 
@@ -330,7 +403,7 @@ const Index = () => {
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(category.slug)}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                className={`inline-flex min-h-10 items-center gap-2 rounded-md border px-3 py-2 text-xs font-bold transition-all sm:text-sm ${
                   isGift
                     ? `xmas-gift-tab ${isSelected ? "xmas-gift-tab-active" : ""}`
                     : isSelected
@@ -339,15 +412,19 @@ const Index = () => {
                 }`}
               >
                 {category.image_url ? (
-                  <img src={category.image_url} alt="" className="h-5 w-5 shrink-0 object-contain" />
+                  <img
+                    src={category.image_url}
+                    alt=""
+                    className={`relative z-10 h-5 w-5 shrink-0 object-contain ${isGift ? "xmas-gift-wiggle" : ""}`}
+                  />
                 ) : isGift ? (
-                  <Gift className="h-4 w-4 shrink-0 text-amber-200" />
+                  <Gift className="relative z-10 h-4 w-4 shrink-0 text-amber-200 xmas-gift-wiggle" />
                 ) : (
                   <Package className="h-4 w-4 shrink-0" />
                 )}
-                <span>{t(category.name)}</span>
+                <span className="relative z-10">{t(category.name)}</span>
                 {isGift && (
-                  <span className="rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase leading-none bg-amber-300 text-red-900">
+                  <span className="relative z-10 rounded px-1.5 py-0.5 text-[10px] font-black uppercase leading-none bg-amber-300 text-red-900 shadow-sm">
                     NOEL
                   </span>
                 )}
@@ -389,50 +466,82 @@ const Index = () => {
                     <section
                       key={category.id}
                       id={`category-${category.slug}`}
-                      className="xmas-gift-section rounded-2xl p-3 sm:p-4 space-y-3"
+                      className="xmas-gift-section rounded-2xl"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                        <div className="inline-flex items-center gap-2">
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-red-500 to-amber-500 text-white shadow-sm">
-                            <Gift className="h-4 w-4" />
+                      {/* Dải đèn nháy mini chạy dọc mép trên khung Noel */}
+                      <div
+                        aria-hidden="true"
+                        className="flex items-center justify-around bg-emerald-950/90 px-2 py-1 border-b border-amber-300/40"
+                      >
+                        {GIFT_STRIP_BULBS.map((bulb) => (
+                          <span
+                            key={bulb.id}
+                            className="xmas-mini-bulb block h-2.5 w-2.5 rounded-full"
+                            style={{
+                              backgroundColor: bulb.color,
+                              boxShadow: `0 0 8px 2px ${bulb.glow}`,
+                              animationDelay: `${bulb.delay}s`,
+                            }}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Banner tiêu đề Sự Kiện Giáng Sinh 2026 */}
+                      <div className="xmas-gift-marquee flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-white">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/80 bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 shadow-md xmas-gift-wiggle">
+                            {category.image_url ? (
+                              <img src={category.image_url} alt="" className="h-8 w-8 object-contain" />
+                            ) : (
+                              <Gift className="h-6 w-6 text-white" />
+                            )}
                           </span>
-                          <div>
-                            <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-red-600 dark:text-amber-300 xmas-gift-banner-sub">
-                              <Sparkles className="h-3.5 w-3.5" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
+                              <Sparkles className="h-3.5 w-3.5 shrink-0" />
                               <span>{t("Sự Kiện Giáng Sinh 2026", "Christmas Event 2026")}</span>
                             </div>
+                            <h2 className="truncate text-base sm:text-lg font-black uppercase tracking-wide text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+                              {t(category.name)}
+                            </h2>
                           </div>
                         </div>
 
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/80 bg-red-600 px-3 py-1 text-[11px] font-bold uppercase text-amber-100 shadow-sm">
-                          <Gift className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-300/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-200 shadow-sm backdrop-blur-sm">
+                          <Snowflake className="h-3.5 w-3.5" />
                           <span>{t("Số lượng có hạn", "Limited Edition")}</span>
                         </span>
                       </div>
 
-                      {mappedProducts.length > 0 ? (
-                        <ProductSection
-                          title={t(category.name)}
-                          imageUrl={category.image_url || undefined}
-                          products={mappedProducts}
-                        />
-                      ) : (
-                        <div className="xmas-gift-empty flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-red-300 bg-card/85 px-4 py-8 text-center">
-                          <Gift className="h-8 w-8 text-red-500" />
-                          <p className="text-sm font-bold text-foreground">
-                            {t(
-                              "Quà Tặng Giáng Sinh đang được cập nhật!",
-                              "Christmas gifts are being updated!"
-                            )}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {t(
-                              "Quay lại sau ít phút hoặc theo dõi Discord ShopKietZ để săn quà Noel sớm nhất.",
-                              "Check back soon or follow Discord ShopKietZ for early Christmas drops."
-                            )}
-                          </p>
-                        </div>
-                      )}
+                      <div className="p-3 sm:p-4">
+                        {mappedProducts.length > 0 ? (
+                          <div className="xmas-gift-product-wrap">
+                            <ProductSection
+                              title={t(category.name)}
+                              imageUrl={category.image_url || undefined}
+                              products={mappedProducts}
+                            />
+                          </div>
+                        ) : (
+                          <div className="xmas-gift-empty flex flex-col items-center justify-center gap-2.5 rounded-xl px-4 py-8 text-center">
+                            <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-lg xmas-gift-wiggle">
+                              <Gift className="h-7 w-7" />
+                            </div>
+                            <p className="xmas-gift-empty-title text-base font-extrabold text-red-600 dark:text-amber-300">
+                              {t(
+                                "Quà Tặng Giáng Sinh đang được cập nhật!",
+                                "Christmas gifts are being updated!"
+                              )}
+                            </p>
+                            <p className="xmas-gift-empty-sub max-w-md text-xs sm:text-sm text-muted-foreground">
+                              {t(
+                                "Sắp lên kệ những phần quà Noel giới hạn. Theo dõi Discord ShopKietZ để săn sớm nhất!",
+                                "Limited Christmas drops coming soon. Follow Discord ShopKietZ for early access!"
+                              )}
+                            </p>
+                          </div>
+                        )}
+                      </div>
                     </section>
                   );
                 }
