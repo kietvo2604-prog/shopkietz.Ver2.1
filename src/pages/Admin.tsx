@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, CreditCard, Package, LayoutDashboard, LogOut, ChevronLeft, Gamepad2, ShoppingBag, FolderOpen, Tag, UserPlus, FileText, Rocket, Server, Coins, Menu, X } from "lucide-react";
+import { Users, CreditCard, Package, LayoutDashboard, LogOut, ChevronLeft, Gamepad2, ShoppingBag, FolderOpen, Tag, UserPlus, FileText, Rocket, Server, Coins, Menu, X, Gift } from "lucide-react";
 import AdminUsers from "@/components/admin/AdminUsers";
 import AdminTopups from "@/components/admin/AdminTopups";
 import AdminProducts from "@/components/admin/AdminProducts";
@@ -17,7 +17,7 @@ import AdminCardApiSettings from "@/components/admin/AdminCardApiSettings";
 import AdminRobuxOrders from "@/components/admin/AdminRobuxOrders";
 import AdminChristmasGifts from "@/components/admin/AdminChristmasGifts";
 
-type Tab = "overview" | "users" | "topups" | "products" | "orders" | "categories" | "discounts" | "ctv" | "shop_settings" | "boost_orders" | "card_api" | "robux_orders";
+type Tab = "overview" | "users" | "topups" | "products" | "orders" | "categories" | "discounts" | "ctv" | "shop_settings" | "boost_orders" | "card_api" | "robux_orders" | "christmas_gifts";
 
 const Admin = () => {
   const { user, signOut, loading } = useAuth();
@@ -26,7 +26,7 @@ const Admin = () => {
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState<Tab>(() => {
     const saved = localStorage.getItem("admin_tab");
-    return (saved && ["overview","users","topups","products","orders","categories","discounts","ctv","shop_settings","boost_orders","card_api","robux_orders"].includes(saved)) ? saved as Tab : "overview";
+    return (saved && ["overview","users","topups","products","orders","categories","discounts","ctv","shop_settings","boost_orders","card_api","robux_orders","christmas_gifts"].includes(saved)) ? saved as Tab : "overview";
   });
 
   useEffect(() => {
@@ -62,6 +62,7 @@ const Admin = () => {
     { id: "card_api" as Tab, name: "API gạch thẻ", icon: Server },
     { id: "products" as Tab, name: "Sản phẩm", icon: Package },
     { id: "categories" as Tab, name: "Danh mục", icon: FolderOpen },
+    { id: "christmas_gifts" as Tab, name: "Quà Giáng Sinh", icon: Gift },
     { id: "discounts" as Tab, name: "Mã giảm giá", icon: Tag },
     { id: "ctv" as Tab, name: "Cấp Quyền CTV", icon: UserPlus },
     { id: "shop_settings" as Tab, name: "Mô tả Shop", icon: FileText },
@@ -129,6 +130,7 @@ const Admin = () => {
           {tab === "card_api" && <AdminCardApiSettings />}
           {tab === "products" && <AdminProducts />}
           {tab === "categories" && <AdminCategories />}
+          {tab === "christmas_gifts" && <AdminChristmasGifts />}
           {tab === "discounts" && <AdminDiscountCodes />}
           {tab === "ctv" && <AdminCTV />}
           {tab === "shop_settings" && <AdminShopSettings />}
