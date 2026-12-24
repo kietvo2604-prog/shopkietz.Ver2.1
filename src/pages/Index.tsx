@@ -15,7 +15,9 @@ import {
   Clock,
   Copy,
   Gift,
+  Globe,
   KeyRound,
+  Layers,
   Loader2,
   Package,
   ShieldAlert,
@@ -56,9 +58,14 @@ type GiftSettings = {
   title: string;
   description: string;
   default_note: string;
+  hourly_limit: number;
   cooldown_minutes: number;
   max_claims_per_user: number;
   min_account_age_hours: number;
+  max_signups_per_ip?: number;
+  signup_ip_window_hours?: number;
+  max_claims_per_ip_daily: number;
+  enforce_ip_cooldown: boolean;
   starts_at: string | null;
   ends_at: string | null;
 };
@@ -69,6 +76,17 @@ type GiftStatusResponse = {
   is_logged_in: boolean;
   event_state: GiftEventState;
   available_count: number;
+  hourly_limit?: number;
+  hourly_claimed?: number;
+  hourly_remaining?: number | null;
+  current_hour_at?: string | null;
+  next_hour_at?: string | null;
+  next_hour_remaining_seconds?: number;
+  next_day_remaining_seconds?: number;
+  ip_daily_limit?: number;
+  ip_daily_claimed?: number;
+  ip_daily_remaining?: number | null;
+  ip_remaining_seconds?: number;
   remaining_seconds: number;
   next_claim_at: string | null;
   user_claim_count: number;
@@ -88,8 +106,20 @@ type GiftClaimResponse = {
     | "MAX_CLAIMS_REACHED"
     | "COOLDOWN"
     | "OUT_OF_STOCK"
+    | "IP_DAILY_LIMIT_REACHED"
+    | "IP_COOLDOWN"
+    | "HOURLY_LIMIT_REACHED"
     | string;
   account?: ClaimedGift;
+  hourly_limit?: number;
+  hourly_claimed?: number;
+  hourly_remaining?: number | null;
+  next_hour_at?: string | null;
+  next_hour_remaining_seconds?: number;
+  ip_daily_limit?: number;
+  ip_daily_claimed?: number;
+  next_day_remaining_seconds?: number;
+  ip_remaining_seconds?: number;
   remaining_seconds?: number;
   age_remaining_seconds?: number;
   next_claim_at?: string | null;
@@ -97,13 +127,16 @@ type GiftClaimResponse = {
 
 const DEFAULT_GIFT_SETTINGS: GiftSettings = {
   enabled: true,
-  title: "Phát Acc Blox Fruits Miễn Phí Mỗi 2 Giờ",
+  title: "Phát Acc Blox Fruits Miễn Phí Mỗi Giờ",
   description:
-    "Mỗi tài khoản shop được nhận miễn phí 1 acc ngẫu nhiên sau mỗi chu kỳ. Hết thời gian chờ quay lại bấm nhận tiếp!",
+    "Chỉ phát giới hạn số lượng acc mỗi khung giờ. Canh đúng đầu giờ vào săn quà ngay nhé!",
   default_note: "Nhớ đổi mật khẩu ngay sau khi nhận nhé!",
+  hourly_limit: 5,
   cooldown_minutes: 120,
   max_claims_per_user: 0,
   min_account_age_hours: 0,
+  max_claims_per_ip_daily: 1,
+  enforce_ip_cooldown: true,
   starts_at: null,
   ends_at: null,
 };
@@ -140,6 +173,18 @@ const formatCountdown = (totalSeconds: number): string => {
   const s = safe % 60;
   const hms = [h, m, s].map((v) => String(v).padStart(2, "0")).join(":");
   return d > 0 ? `${d}d ${hms}` : hms;
+};
+
+const formatHourVN = (iso: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
 };
 
 const formatCooldownShort = (mins: number): string => {
@@ -264,10 +309,17 @@ const Index = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
-  // State đồng bộ theo cấu hình trang Admin
+  // State đồng bộ theo Admin (hạn mức giờ + chống clone IP)
   const [giftSettings, setGiftSettings] = useState<GiftSettings>(DEFAULT_GIFT_SETTINGS);
   const [giftEventState, setGiftEventState] = useState<GiftEventState>("ACTIVE");
   const [giftAvailable, setGiftAvailable] = useState<number>(0);
+  const [giftHourlyRemaining, setGiftHourlyRemaining] = useState<number | null>(5);
+  const [giftCurrentHourAt, setGiftCurrentHourAt] = useState<string | null>(null);
+  const [giftNextHourAt, setGiftNextHourAt] = useState<string | null>(null);
+  const [giftNextHourMs, setGiftNextHourMs] = useState<number | null>(null);
+  const [giftNextDayMs, setGiftNextDayMs] = useState<number | null>(null);
+  const [giftIpDailyRemaining, setGiftIpDailyRemaining] = useState<number | null>(1);
+  const [giftIpNextClaimMs, setGiftIpNextClaimMs] = useState<number | null>(null);
   const [giftUserClaimCount, setGiftUserClaimCount] = useState<number>(0);
   const [giftNextClaimMs, setGiftNextClaimMs] = useState<number | null>(null);
   const [giftAgeUnlockMs, setGiftAgeUnlockMs] = useState<number | null>(null);
@@ -289,8 +341,11 @@ const Index = () => {
         setGiftSetupPending(true);
         setGiftAvailable(0);
         setGiftNextClaimMs(null);
+        setGiftIpNextClaimMs(null);
         setGiftAgeUnlockMs(null);
         setGiftStartMs(null);
+        setGiftNextHourMs(null);
+        setGiftNextDayMs(null);
         setGiftClaims([]);
         return;
       }
@@ -305,9 +360,60 @@ const Index = () => {
       setGiftClaims(Array.isArray(status.my_claims) ? status.my_claims : []);
 
       const nextSettings: GiftSettings = status.settings
-        ? { ...DEFAULT_GIFT_SETTINGS, ...status.settings }
+        ? {
+            ...DEFAULT_GIFT_SETTINGS,
+            ...status.settings,
+            hourly_limit:
+              status.settings.hourly_limit != null
+                ? Number(status.settings.hourly_limit)
+                : status.hourly_limit != null
+                ? Number(status.hourly_limit)
+                : 0,
+            max_claims_per_ip_daily:
+              status.settings.max_claims_per_ip_daily != null
+                ? Number(status.settings.max_claims_per_ip_daily)
+                : status.ip_daily_limit != null
+                ? Number(status.ip_daily_limit)
+                : 0,
+            enforce_ip_cooldown: status.settings.enforce_ip_cooldown !== false,
+          }
         : DEFAULT_GIFT_SETTINGS;
       setGiftSettings(nextSettings);
+
+      setGiftHourlyRemaining(
+        status.hourly_remaining === null || status.hourly_remaining === undefined
+          ? nextSettings.hourly_limit > 0
+            ? Math.max(0, nextSettings.hourly_limit - Number(status.hourly_claimed ?? 0))
+            : null
+          : Number(status.hourly_remaining)
+      );
+      setGiftCurrentHourAt(status.current_hour_at || null);
+      setGiftNextHourAt(status.next_hour_at || null);
+
+      const nextHourSec = Number(status.next_hour_remaining_seconds || 0);
+      setGiftNextHourMs(
+        nextSettings.hourly_limit > 0 && nextHourSec > 0 ? now + nextHourSec * 1000 : null
+      );
+
+      const nextDaySec = Number(status.next_day_remaining_seconds || 0);
+      setGiftNextDayMs(
+        nextSettings.max_claims_per_ip_daily > 0 && nextDaySec > 0
+          ? now + nextDaySec * 1000
+          : null
+      );
+
+      setGiftIpDailyRemaining(
+        status.ip_daily_remaining === null || status.ip_daily_remaining === undefined
+          ? nextSettings.max_claims_per_ip_daily > 0
+            ? Math.max(0, nextSettings.max_claims_per_ip_daily - Number(status.ip_daily_claimed ?? 0))
+            : null
+          : Number(status.ip_daily_remaining)
+      );
+
+      const ipRemaining = Number(status.ip_remaining_seconds || 0);
+      setGiftIpNextClaimMs(
+        nextSettings.enforce_ip_cooldown && ipRemaining > 0 ? now + ipRemaining * 1000 : null
+      );
 
       const remaining = Number(status.remaining_seconds || 0);
       setGiftNextClaimMs(remaining > 0 ? now + remaining * 1000 : null);
@@ -362,26 +468,51 @@ const Index = () => {
   }, [user?.id, fetchGiftStatus]);
 
   useEffect(() => {
-    if (!giftNextClaimMs && !giftAgeUnlockMs && !giftStartMs) return;
+    if (
+      !giftNextClaimMs &&
+      !giftIpNextClaimMs &&
+      !giftAgeUnlockMs &&
+      !giftStartMs &&
+      !giftNextHourMs &&
+      !giftNextDayMs
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       const now = Date.now();
       setGiftNowMs(now);
-      if (giftNextClaimMs && now >= giftNextClaimMs) {
-        setGiftNextClaimMs(null);
-      }
-      if (giftAgeUnlockMs && now >= giftAgeUnlockMs) {
-        setGiftAgeUnlockMs(null);
-      }
+      if (giftNextClaimMs && now >= giftNextClaimMs) setGiftNextClaimMs(null);
+      if (giftIpNextClaimMs && now >= giftIpNextClaimMs) setGiftIpNextClaimMs(null);
+      if (giftAgeUnlockMs && now >= giftAgeUnlockMs) setGiftAgeUnlockMs(null);
       if (giftStartMs && now >= giftStartMs) {
         setGiftStartMs(null);
         void fetchGiftStatus();
       }
+      if (giftNextHourMs && now >= giftNextHourMs) {
+        setGiftNextHourMs(null);
+        void fetchGiftStatus();
+      }
+      if (giftNextDayMs && now >= giftNextDayMs) {
+        setGiftNextDayMs(null);
+        void fetchGiftStatus();
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [giftNextClaimMs, giftAgeUnlockMs, giftStartMs, fetchGiftStatus]);
+  }, [
+    giftNextClaimMs,
+    giftIpNextClaimMs,
+    giftAgeUnlockMs,
+    giftStartMs,
+    giftNextHourMs,
+    giftNextDayMs,
+    fetchGiftStatus,
+  ]);
 
   const giftRemainingSec = giftNextClaimMs
     ? Math.max(0, Math.ceil((giftNextClaimMs - giftNowMs) / 1000))
+    : 0;
+  const giftIpRemainingSec = giftIpNextClaimMs
+    ? Math.max(0, Math.ceil((giftIpNextClaimMs - giftNowMs) / 1000))
     : 0;
   const giftAgeRemainingSec = giftAgeUnlockMs
     ? Math.max(0, Math.ceil((giftAgeUnlockMs - giftNowMs) / 1000))
@@ -389,9 +520,36 @@ const Index = () => {
   const giftStartRemainingSec = giftStartMs
     ? Math.max(0, Math.ceil((giftStartMs - giftNowMs) / 1000))
     : 0;
+  const giftNextHourRemainingSec = giftNextHourMs
+    ? Math.max(0, Math.ceil((giftNextHourMs - giftNowMs) / 1000))
+    : 0;
+  const giftNextDayRemainingSec = giftNextDayMs
+    ? Math.max(0, Math.ceil((giftNextDayMs - giftNowMs) / 1000))
+    : 0;
+
   const giftMaxReached =
     giftSettings.max_claims_per_user > 0 &&
     giftUserClaimCount >= giftSettings.max_claims_per_user;
+
+  const giftHourlyLimitActive = giftSettings.hourly_limit > 0;
+  const giftEffectiveHourlyLeft = giftHourlyLimitActive
+    ? Math.max(0, giftHourlyRemaining ?? 0)
+    : null;
+  const giftHourlyExhausted =
+    giftHourlyLimitActive && (giftEffectiveHourlyLeft ?? 0) <= 0;
+  const giftCurrentHourLabel = formatHourVN(giftCurrentHourAt);
+  const giftNextHourLabel = formatHourVN(giftNextHourAt);
+
+  const giftIpDailyLimitActive = giftSettings.max_claims_per_ip_daily > 0;
+  const giftIpDailyExhausted =
+    giftIpDailyLimitActive && (giftIpDailyRemaining ?? 0) <= 0;
+
+  const giftHourlyProgressPct = giftHourlyLimitActive
+    ? Math.min(
+        100,
+        Math.max(0, Math.round(((giftEffectiveHourlyLeft ?? 0) / giftSettings.hourly_limit) * 100))
+      )
+    : 100;
 
   const handleCopyGift = (id: string, text: string) => {
     navigator.clipboard
@@ -419,7 +577,10 @@ const Index = () => {
       giftEventState !== "ACTIVE" ||
       giftMaxReached ||
       giftAgeRemainingSec > 0 ||
-      giftRemainingSec > 0
+      giftRemainingSec > 0 ||
+      giftIpDailyExhausted ||
+      giftIpRemainingSec > 0 ||
+      giftHourlyExhausted
     ) {
       return;
     }
@@ -454,7 +615,45 @@ const Index = () => {
         return;
       }
 
-      if (res.error === "COOLDOWN") {
+      if (res.error === "IP_DAILY_LIMIT_REACHED") {
+        await fetchGiftStatus();
+        const limitNum = Number(res.ip_daily_limit ?? giftSettings.max_claims_per_ip_daily);
+        const waitSec = Number(res.next_day_remaining_seconds ?? 0);
+        toast({
+          title: t("Mạng này đã nhận đủ hôm nay!", "IP daily limit reached!"),
+          description: t(
+            `Mỗi IP chỉ nhận tối đa ${limitNum} acc/ngày. Mở lại lúc 00:00 (còn ${formatCountdown(waitSec)}).`,
+            `Each IP can claim at most ${limitNum} account(s) per day.`
+          ),
+          variant: "destructive",
+        });
+      } else if (res.error === "IP_COOLDOWN") {
+        const ipWait = Number(res.ip_remaining_seconds || 0);
+        const now = Date.now();
+        setGiftNowMs(now);
+        setGiftIpNextClaimMs(ipWait > 0 ? now + ipWait * 1000 : null);
+        toast({
+          title: t("IP của bạn đang trong thời gian chờ!", "IP cooldown active"),
+          description: t(
+            `Vui lòng chờ ${formatCountdown(ipWait)} trước khi nhận tiếp trên mạng này.`,
+            `Please wait ${formatCountdown(ipWait)} on this network.`
+          ),
+          variant: "destructive",
+        });
+      } else if (res.error === "HOURLY_LIMIT_REACHED") {
+        await fetchGiftStatus();
+        const limitNum = Number(res.hourly_limit ?? giftSettings.hourly_limit);
+        const waitSec = Number(res.next_hour_remaining_seconds ?? 0);
+        const nextLabel = formatHourVN(res.next_hour_at || giftNextHourAt);
+        toast({
+          title: t("Đợt giờ này đã phát hết!", "Hourly drop sold out!"),
+          description: t(
+            `Khung giờ này chỉ phát ${limitNum} acc. Canh lại lúc ${nextLabel || "đầu giờ"} (còn ${formatCountdown(waitSec)}).`,
+            `Only ${limitNum} accounts are dropped per hour. Next drop at ${nextLabel || "next hour"}.`
+          ),
+          variant: "destructive",
+        });
+      } else if (res.error === "COOLDOWN") {
         const remaining = Number(res.remaining_seconds || 0);
         const now = Date.now();
         setGiftNowMs(now);
@@ -523,6 +722,14 @@ const Index = () => {
       ? t("ĐÃ HẾT", "ENDED")
       : giftEventState === "UPCOMING"
       ? t("SẮP MỞ", "SOON")
+      : giftLoading
+      ? t("FREE/H", "FREE/H")
+      : giftAvailable <= 0
+      ? t("HẾT KHO", "EMPTY")
+      : giftHourlyLimitActive
+      ? giftHourlyExhausted
+        ? t("HẾT ĐỢT", "WAIT")
+        : `${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}/H`
       : formatCooldownShort(giftSettings.cooldown_minutes);
 
   const productsByCategory = useMemo(() => {
@@ -820,7 +1027,6 @@ const Index = () => {
                       id={`category-${category.slug}`}
                       className="xmas-gift-section rounded-2xl"
                     >
-                      {/* Dải đèn nháy mini chạy dọc mép trên */}
                       <div
                         aria-hidden="true"
                         className="flex items-center justify-around bg-emerald-950/90 px-2 py-1 border-b border-amber-300/40"
@@ -838,7 +1044,6 @@ const Index = () => {
                         ))}
                       </div>
 
-                      {/* Banner tiêu đề sự kiện */}
                       <div className="xmas-gift-marquee flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-white">
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/80 bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 shadow-md xmas-gift-wiggle">
@@ -860,35 +1065,52 @@ const Index = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          {giftHourlyLimitActive && (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-400/20 px-3 py-1 text-[11px] font-extrabold uppercase text-amber-100 backdrop-blur-sm">
+                              <Layers className="h-3.5 w-3.5" />
+                              <span>
+                                {giftLoading
+                                  ? t("Đang tải...", "Loading...")
+                                  : t(
+                                      `Đợt ${giftCurrentHourLabel || "giờ này"}: còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`,
+                                      `Hour ${giftCurrentHourLabel || "now"}: ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`
+                                    )}
+                              </span>
+                            </span>
+                          )}
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/70 bg-emerald-950/60 px-3 py-1 text-[11px] font-extrabold uppercase text-emerald-200">
                             <Package className="h-3.5 w-3.5" />
                             <span>
                               {giftLoading
                                 ? t("Đang tải kho...", "Loading...")
-                                : t(`Còn ${giftAvailable} acc free`, `${giftAvailable} free left`)}
+                                : t(`Tổng kho: ${giftAvailable}`, `Stock: ${giftAvailable}`)}
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-300/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-200 shadow-sm backdrop-blur-sm">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/70 bg-slate-950/55 px-3 py-1 text-[11px] font-extrabold uppercase text-sky-200">
                             <Clock className="h-3.5 w-3.5" />
-                            <span>
-                              {t(
-                                `Free mỗi ${formatCooldownText(giftSettings.cooldown_minutes, t)} / nick`,
-                                `1 Free / ${formatCooldownText(giftSettings.cooldown_minutes, t)}`
-                              )}
+                            <span className="font-mono">
+                              {giftHourlyLimitActive && giftNextHourRemainingSec > 0
+                                ? t(
+                                    `Reset ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`,
+                                    `Next ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`
+                                  )
+                                : t(
+                                    `Hồi ${formatCooldownText(giftSettings.cooldown_minutes, t)}/nick`,
+                                    `${formatCooldownText(giftSettings.cooldown_minutes, t)}/user`
+                                  )}
                             </span>
                           </span>
                         </div>
                       </div>
 
                       <div className="p-3 sm:p-4 space-y-4">
-                        {/* Hộp Nhận Acc Miễn Phí theo cấu hình Admin */}
                         <div className="xmas-free-box rounded-xl p-4 sm:p-5 space-y-4 shadow-sm">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div className="flex items-start gap-3.5 min-w-0">
+                            <div className="flex items-start gap-3.5 min-w-0 flex-1">
                               <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-amber-300 bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-md xmas-gift-wiggle">
                                 <Gift className="h-6 w-6" />
                               </div>
-                              <div className="space-y-1 min-w-0">
+                              <div className="space-y-1.5 min-w-0 flex-1">
                                 <h3 className="xmas-free-title text-base sm:text-lg font-black text-red-600 dark:text-amber-300">
                                   {t(giftSettings.title)}
                                 </h3>
@@ -911,29 +1133,85 @@ const Index = () => {
                                     : t(giftSettings.description)}
                                 </p>
 
-                                {giftEventState === "ACTIVE" &&
-                                  (giftSettings.max_claims_per_user > 0 ||
-                                    giftSettings.min_account_age_hours > 0) && (
-                                    <div className="flex flex-wrap gap-1.5 pt-1">
-                                      {giftSettings.max_claims_per_user > 0 && (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-200">
-                                          {t(
-                                            `Đã nhận: ${giftUserClaimCount}/${giftSettings.max_claims_per_user} lượt`,
-                                            `Claimed: ${giftUserClaimCount}/${giftSettings.max_claims_per_user}`
-                                          )}
-                                        </span>
-                                      )}
-                                      {giftSettings.min_account_age_hours > 0 && (
-                                        <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:text-sky-200">
-                                          <ShieldAlert className="h-3 w-3" />
-                                          {t(
-                                            `Yêu cầu nick tạo ≥ ${giftSettings.min_account_age_hours}h`,
-                                            `Account age ≥ ${giftSettings.min_account_age_hours}h`
-                                          )}
+                                {giftEventState === "ACTIVE" && giftHourlyLimitActive && !giftSetupPending && (
+                                  <div className="max-w-md pt-1 space-y-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                                      <span className="text-red-600 dark:text-amber-300">
+                                        {giftHourlyExhausted
+                                          ? t(
+                                              `Đã phát hết ${giftSettings.hourly_limit}/${giftSettings.hourly_limit} acc khung ${giftCurrentHourLabel || "giờ này"}`,
+                                              `Sold out ${giftSettings.hourly_limit}/${giftSettings.hourly_limit} this hour`
+                                            )
+                                          : t(
+                                              `Còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} acc trong khung ${giftCurrentHourLabel || "giờ này"}`,
+                                              `${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} left this hour`
+                                            )}
+                                      </span>
+                                      {giftNextHourLabel && giftNextHourRemainingSec > 0 && (
+                                        <span className="font-mono text-muted-foreground">
+                                          {t("Mở đợt mới lúc", "Refills at")} {giftNextHourLabel}
                                         </span>
                                       )}
                                     </div>
-                                  )}
+                                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 border border-amber-400/40">
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-500 ${
+                                          giftHourlyExhausted
+                                            ? "bg-slate-400 dark:bg-slate-600"
+                                            : "bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500"
+                                        }`}
+                                        style={{ width: `${giftHourlyProgressPct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+
+                                {giftEventState === "ACTIVE" && (
+                                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    {giftHourlyLimitActive && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-red-400/50 bg-red-500/10 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:text-red-200">
+                                        <Layers className="h-3 w-3" />
+                                        {t(
+                                          `Giới hạn ${giftSettings.hourly_limit} acc / giờ`,
+                                          `${giftSettings.hourly_limit} acc / hour`
+                                        )}
+                                      </span>
+                                    )}
+                                    {giftIpDailyLimitActive && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:text-sky-200">
+                                        <Globe className="h-3 w-3" />
+                                        {t(
+                                          `Tối đa ${giftSettings.max_claims_per_ip_daily} acc / IP / ngày`,
+                                          `Max ${giftSettings.max_claims_per_ip_daily} / IP / day`
+                                        )}
+                                      </span>
+                                    )}
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/50 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-200">
+                                      <Clock className="h-3 w-3" />
+                                      {t(
+                                        `Hồi ${formatCooldownText(giftSettings.cooldown_minutes, t)}`,
+                                        `CD ${formatCooldownText(giftSettings.cooldown_minutes, t)}`
+                                      )}
+                                    </span>
+                                    {giftSettings.max_claims_per_user > 0 && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-200">
+                                        {t(
+                                          `Đã nhận: ${giftUserClaimCount}/${giftSettings.max_claims_per_user} lượt`,
+                                          `Claimed: ${giftUserClaimCount}/${giftSettings.max_claims_per_user}`
+                                        )}
+                                      </span>
+                                    )}
+                                    {giftSettings.min_account_age_hours > 0 && (
+                                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/50 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-200">
+                                        <ShieldAlert className="h-3 w-3" />
+                                        {t(
+                                          `Nick tạo ≥ ${giftSettings.min_account_age_hours}h`,
+                                          `Account age ≥ ${giftSettings.min_account_age_hours}h`
+                                        )}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
@@ -1031,6 +1309,45 @@ const Index = () => {
                                   <Package className="h-4 w-4" />
                                   <span>{t("Đang hết acc — chờ bổ sung", "Out of stock")}</span>
                                 </button>
+                              ) : giftIpDailyExhausted ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/70 bg-slate-900/90 px-5 py-3 text-xs sm:text-sm font-black text-sky-300 cursor-not-allowed"
+                                >
+                                  <Globe className="h-4 w-4" />
+                                  <span className="font-mono">
+                                    {t(
+                                      `Mạng đã nhận đủ • 00:00 (${formatCountdown(giftNextDayRemainingSec)})`,
+                                      `IP limit • ${formatCountdown(giftNextDayRemainingSec)}`
+                                    )}
+                                  </span>
+                                </button>
+                              ) : giftIpRemainingSec > 0 ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/70 bg-slate-900/90 px-5 py-3 text-xs sm:text-sm font-black text-sky-300 cursor-not-allowed"
+                                >
+                                  <Globe className="h-4 w-4" />
+                                  <span className="font-mono">
+                                    {t("Mạng này chờ", "IP wait")} {formatCountdown(giftIpRemainingSec)}
+                                  </span>
+                                </button>
+                              ) : giftHourlyExhausted ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-400/70 bg-slate-900/90 px-5 py-3 text-xs sm:text-sm font-black text-amber-300 cursor-not-allowed"
+                                >
+                                  <Clock className="h-4 w-4" />
+                                  <span className="font-mono">
+                                    {t(
+                                      `Hết đợt • Mở ${giftNextHourLabel || "giờ sau"} (${formatCountdown(giftNextHourRemainingSec)})`,
+                                      `Wait ${giftNextHourLabel || "next hr"} (${formatCountdown(giftNextHourRemainingSec)})`
+                                    )}
+                                  </span>
+                                </button>
                               ) : (
                                 <button
                                   type="button"
@@ -1053,7 +1370,6 @@ const Index = () => {
                             </div>
                           </div>
 
-                          {/* Hiển thị acc vừa nhận */}
                           {justClaimed && (
                             <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50/95 dark:bg-emerald-950/75 p-4 space-y-2 shadow-sm">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1094,7 +1410,6 @@ const Index = () => {
                             </div>
                           )}
 
-                          {/* Lịch sử quà đã nhận */}
                           {user && giftClaims.length > 0 && (
                             <div className="border-t border-amber-300/40 pt-3">
                               <button
@@ -1155,7 +1470,6 @@ const Index = () => {
                           )}
                         </div>
 
-                        {/* Sản phẩm trả phí nếu có thêm trong danh mục Quà Tặng Giáng Sinh */}
                         {mappedProducts.length > 0 && (
                           <div className="xmas-gift-product-wrap">
                             <ProductSection
