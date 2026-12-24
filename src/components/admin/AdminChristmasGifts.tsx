@@ -81,19 +81,36 @@ const COOLDOWN_PRESETS = [
   { label: "24 giờ", mins: 1440 },
 ];
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+const parseTimestampVN = (iso: string | null | undefined): number | null => {
+  if (!iso) return null;
+  const trimmed = iso.trim();
+  if (!trimmed) return null;
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)
+    ? trimmed
+    : `${trimmed}+07:00`;
+  const ts = new Date(normalized).getTime();
+  return Number.isNaN(ts) ? null : ts;
+};
+
 const toLocalDateTimeInput = (iso: string | null): string => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+  const ts = parseTimestampVN(iso);
+  if (ts === null) return "";
+  const vn = new Date(ts + VN_OFFSET_MS);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
+  return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(
+    vn.getUTCDate()
+  )}T${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}`;
 };
 
 const fromLocalDateTimeInput = (val: string): string | null => {
-  if (!val.trim()) return null;
-  const d = new Date(val);
+  const clean = val.trim();
+  if (!clean) return null;
+  const withSec = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(clean)
+    ? `${clean}:00`
+    : clean;
+  const d = new Date(`${withSec}+07:00`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
@@ -109,13 +126,20 @@ const formatCooldownHuman = (mins: number): string => {
 };
 
 const formatHourVN = (iso: string | null): string => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("vi-VN", {
+  const ts = parseTimestampVN(iso);
+  if (ts === null) return "";
+  return new Date(ts).toLocaleTimeString("vi-VN", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+};
+
+const formatDateTimeVN = (iso: string | null): string => {
+  const ts = parseTimestampVN(iso);
+  if (ts === null) return "";
+  return new Date(ts).toLocaleString("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
   });
 };
@@ -997,7 +1021,7 @@ const AdminChristmasGifts = () => {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-foreground">
-                Bắt đầu (để trống = mở ngay)
+                Bắt đầu (giờ VN • để trống = mở ngay)
               </label>
               {startsAtInput && (
                 <button
@@ -1020,7 +1044,7 @@ const AdminChristmasGifts = () => {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-foreground">
-                Kết thúc (để trống = chạy đến khi tắt)
+                Kết thúc (giờ VN • để trống = chạy đến khi tắt)
               </label>
               {endsAtInput && (
                 <button
@@ -1259,11 +1283,7 @@ const AdminChristmasGifts = () => {
                         {row.is_claimed ? (
                           <div className="space-y-0.5">
                             <div className="font-semibold text-foreground">{claimerLabel}</div>
-                            <div>
-                              {row.claimed_at
-                                ? new Date(row.claimed_at).toLocaleString("vi-VN")
-                                : ""}
-                            </div>
+                            <div>{formatDateTimeVN(row.claimed_at)}</div>
                           </div>
                         ) : (
                           <span>—</span>
@@ -1399,7 +1419,7 @@ const AdminChristmasGifts = () => {
                     </td>
                     <td className="py-2.5 pr-3 text-foreground">{log.email || "—"}</td>
                     <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
-                      {new Date(log.created_at).toLocaleString("vi-VN")}
+                      {formatDateTimeVN(log.created_at)}
                     </td>
                     <td className="py-2.5 text-right">
                       <button
