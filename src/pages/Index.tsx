@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   formatGiftDateTimeVN as formatDateTimeVN,
   formatGiftHourVN as formatHourVN,
+  getVNHourBucketStartMs,
   parseGiftTimestampMs,
 } from "@/lib/giftTime";
 import {
@@ -314,14 +315,7 @@ const CategoryGiftIcon = ({
     return <>{fallback}</>;
   }
 
-  return (
-    <img
-      src={imageUrl}
-      alt={alt}
-      onError={() => setFailed(true)}
-      className={imgClassName}
-    />
-  );
+  return <img src={imageUrl} alt={alt} onError={() => setFailed(true)} className={imgClassName} />;
 };
 
 const Index = () => {
@@ -439,10 +433,16 @@ const Index = () => {
             : null
           : Number(status.hourly_remaining)
       );
-      setGiftCurrentHourAt(status.current_hour_at || null);
-      setGiftNextHourAt(status.next_hour_at || null);
 
-      const nextHourSec = Number(status.next_hour_remaining_seconds || 0);
+      const fallbackHourStartMs = getVNHourBucketStartMs(now);
+      const fallbackNextHourMs = fallbackHourStartMs + 60 * 60 * 1000;
+      setGiftCurrentHourAt(status.current_hour_at || new Date(fallbackHourStartMs).toISOString());
+      setGiftNextHourAt(status.next_hour_at || new Date(fallbackNextHourMs).toISOString());
+
+      const nextHourSec =
+        status.next_hour_remaining_seconds != null
+          ? Number(status.next_hour_remaining_seconds)
+          : Math.max(0, Math.ceil((fallbackNextHourMs - now) / 1000));
       setGiftNextHourMs(
         nextSettings.hourly_limit > 0 && nextHourSec > 0 ? now + nextHourSec * 1000 : null
       );
