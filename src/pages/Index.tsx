@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import ProductSection from "@/components/ProductSection";
@@ -9,7 +9,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useStorePrefs } from "@/contexts/StorePrefsContext";
 import { useToast } from "@/hooks/use-toast";
 import {
-  formatGiftDateTimeVN as formatDateTimeVN,aimport { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+  formatGiftDateTimeVN as formatDateTimeVN,
+  formatGiftHourVN as formatHourVN,
+  parseGiftTimestampMs,
+} from "@/lib/giftTime";
 import { Link } from "react-router-dom";
 import Header from "@/components/Header";
 import ProductSection from "@/components/ProductSection";
