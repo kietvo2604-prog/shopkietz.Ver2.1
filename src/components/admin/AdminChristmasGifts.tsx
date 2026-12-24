@@ -7,6 +7,7 @@ import {
   Copy,
   Edit3,
   Gift,
+  Globe,
   Layers,
   Loader2,
   Package,
@@ -30,6 +31,10 @@ type GiftSettingsRow = {
   cooldown_minutes: number;
   max_claims_per_user: number;
   min_account_age_hours: number;
+  max_signups_per_ip: number;
+  signup_ip_window_hours: number;
+  max_claims_per_ip_daily: number;
+  enforce_ip_cooldown: boolean;
   starts_at: string | null;
   ends_at: string | null;
   updated_at?: string;
@@ -43,6 +48,16 @@ type GiftAccountRow = {
   is_claimed: boolean;
   claimed_by: string | null;
   claimed_at: string | null;
+  claimed_ip: string | null;
+  created_at: string;
+};
+
+type SignupIpLogRow = {
+  id: string;
+  ip_key: string;
+  raw_ip: string | null;
+  email: string | null;
+  user_id: string | null;
   created_at: string;
 };
 
@@ -108,7 +123,7 @@ const formatHourVN = (iso: string | null): string => {
 const AdminChristmasGifts = () => {
   const { toast } = useToast();
 
-  // State cấu hình
+  // Cấu hình
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [enabled, setEnabled] = useState(true);
@@ -121,22 +136,26 @@ const AdminChristmasGifts = () => {
   const [cooldownMinutes, setCooldownMinutes] = useState(120);
   const [maxClaimsPerUser, setMaxClaimsPerUser] = useState(0);
   const [minAccountAgeHours, setMinAccountAgeHours] = useState(0);
+  const [maxSignupsPerIp, setMaxSignupsPerIp] = useState(2);
+  const [signupIpWindowHours, setSignupIpWindowHours] = useState(24);
+  const [maxClaimsPerIpDaily, setMaxClaimsPerIpDaily] = useState(1);
+  const [enforceIpCooldown, setEnforceIpCooldown] = useState(true);
   const [startsAtInput, setStartsAtInput] = useState("");
   const [endsAtInput, setEndsAtInput] = useState("");
 
-  // State thống kê khung giờ hiện tại từ server
+  // Thống kê khung giờ hiện tại
   const [hourlyClaimed, setHourlyClaimed] = useState(0);
   const [currentHourLabel, setCurrentHourLabel] = useState("");
   const [nextHourLabel, setNextHourLabel] = useState("");
 
-  // State nhập kho hàng loạt
+  // Nhập kho hàng loạt
   const [bulkTitle, setBulkTitle] = useState("Acc Blox Fruits Random Noel");
   const [bulkNote, setBulkNote] = useState("");
   const [bulkLines, setBulkLines] = useState("");
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [importing, setImporting] = useState(false);
 
-  // State danh sách kho & thống kê
+  // Danh sách kho & thống kê
   const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [accounts, setAccounts] = useState<GiftAccountRow[]>([]);
   const [profileNames, setProfileNames] = useState<Record<string, string>>({});
@@ -150,7 +169,12 @@ const AdminChristmasGifts = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [clearingClaimed, setClearingClaimed] = useState(false);
 
-  // State sửa 1 acc
+  // Nhật ký đăng ký theo IP
+  const [signupLogs, setSignupLogs] = useState<SignupIpLogRow[]>([]);
+  const [loadingSignupLogs, setLoadingSignupLogs] = useState(false);
+  const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
+
+  // Sửa 1 acc
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editData, setEditData] = useState("");
@@ -187,6 +211,14 @@ const AdminChristmasGifts = () => {
         setCooldownMinutes(row.cooldown_minutes != null ? Number(row.cooldown_minutes) : 120);
         setMaxClaimsPerUser(row.max_claims_per_user != null ? Number(row.max_claims_per_user) : 0);
         setMinAccountAgeHours(row.min_account_age_hours != null ? Number(row.min_account_age_hours) : 0);
+        setMaxSignupsPerIp(row.max_signups_per_ip != null ? Number(row.max_signups_per_ip) : 2);
+        setSignupIpWindowHours(
+          row.signup_ip_window_hours != null ? Number(row.signup_ip_window_hours) : 24
+        );
+        setMaxClaimsPerIpDaily(
+          row.max_claims_per_ip_daily != null ? Number(row.max_claims_per_ip_daily) : 1
+        );
+        setEnforceIpCooldown(row.enforce_ip_cooldown !== false);
         setStartsAtInput(toLocalDateTimeInput(row.starts_at));
         setEndsAtInput(toLocalDateTimeInput(row.ends_at));
       }
@@ -262,10 +294,30 @@ const AdminChristmasGifts = () => {
     }
   }, []);
 
+  const fetchSignupLogs = useCallback(async () => {
+    setLoadingSignupLogs(true);
+    try {
+      const { data, error } = await (supabase as any)
+        .from("signup_ip_logs")
+        .select("id, ip_key, raw_ip, email, user_id, created_at")
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (!error && Array.isArray(data)) {
+        setSignupLogs(data as SignupIpLogRow[]);
+      } else {
+        setSignupLogs([]);
+      }
+    } finally {
+      setLoadingSignupLogs(false);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchSettings();
     void fetchAccounts();
-  }, [fetchSettings, fetchAccounts]);
+    void fetchSignupLogs();
+  }, [fetchSettings, fetchAccounts, fetchSignupLogs]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +325,9 @@ const AdminChristmasGifts = () => {
     const cleanCooldown = Math.round(Number(cooldownMinutes));
     const cleanMax = Math.max(0, Math.round(Number(maxClaimsPerUser)));
     const cleanAge = Math.max(0, Math.round(Number(minAccountAgeHours)));
+    const cleanMaxSignups = Math.round(Number(maxSignupsPerIp));
+    const cleanWindowHours = Math.round(Number(signupIpWindowHours));
+    const cleanIpDaily = Math.round(Number(maxClaimsPerIpDaily));
 
     if (!Number.isFinite(cleanHourlyLimit) || cleanHourlyLimit < 0 || cleanHourlyLimit > 1000) {
       toast({
@@ -287,6 +342,33 @@ const AdminChristmasGifts = () => {
       toast({
         title: "Thời gian chờ không hợp lệ",
         description: "Nhập từ 1 đến 10.080 phút (tối đa 7 ngày).",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!Number.isFinite(cleanMaxSignups) || cleanMaxSignups < 0 || cleanMaxSignups > 50) {
+      toast({
+        title: "Giới hạn đăng ký/IP không hợp lệ",
+        description: "Nhập từ 0 (không giới hạn) đến 50 tài khoản.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!Number.isFinite(cleanWindowHours) || cleanWindowHours < 1 || cleanWindowHours > 720) {
+      toast({
+        title: "Khung giờ đếm IP không hợp lệ",
+        description: "Nhập từ 1 đến 720 giờ.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!Number.isFinite(cleanIpDaily) || cleanIpDaily < 0 || cleanIpDaily > 100) {
+      toast({
+        title: "Giới hạn nhận quà/IP/ngày không hợp lệ",
+        description: "Nhập từ 0 (không giới hạn) đến 100 acc mỗi ngày.",
         variant: "destructive",
       });
       return;
@@ -317,6 +399,10 @@ const AdminChristmasGifts = () => {
         cooldown_minutes: cleanCooldown,
         max_claims_per_user: cleanMax,
         min_account_age_hours: cleanAge,
+        max_signups_per_ip: cleanMaxSignups,
+        signup_ip_window_hours: cleanWindowHours,
+        max_claims_per_ip_daily: cleanIpDaily,
+        enforce_ip_cooldown: enforceIpCooldown,
         starts_at: startsIso,
         ends_at: endsIso,
         updated_at: new Date().toISOString(),
@@ -336,12 +422,10 @@ const AdminChristmasGifts = () => {
       }
 
       toast({
-        title: "Đã lưu cấu hình Quà Giáng Sinh!",
-        description: enabled
-          ? `Đang bật • ${
-              cleanHourlyLimit > 0 ? `${cleanHourlyLimit} acc/giờ` : "Không GH/giờ"
-            } • Hồi ${formatCooldownHuman(cleanCooldown)}/nick`
-          : "Chương trình đã tạm tắt trên trang chủ.",
+        title: "Đã lưu cấu hình Quà Giáng Sinh & chống clone IP!",
+        description: `Đăng ký: ${
+          cleanMaxSignups > 0 ? `${cleanMaxSignups} acc/${cleanWindowHours}h/IP` : "Không GH"
+        } • Quà: ${cleanIpDaily > 0 ? `${cleanIpDaily}/IP/ngày` : "Không GH"}`,
       });
       await fetchSettings();
     } finally {
@@ -473,6 +557,8 @@ const AdminChristmasGifts = () => {
           is_claimed: false,
           claimed_by: null,
           claimed_at: null,
+          claimed_ip: null,
+          claimed_ip_key: null,
         })
         .eq("id", row.id);
 
@@ -513,7 +599,7 @@ const AdminChristmasGifts = () => {
     if (claimedCount <= 0) return;
     if (
       !window.confirm(
-        `Xóa TOÀN BỘ ${claimedCount} acc đã phát? Lưu ý: khách đã nhận sẽ không xem lại được lịch sử và hạn mức giờ này / thời gian chờ cũng sẽ được tính lại.`
+        `Xóa TOÀN BỘ ${claimedCount} acc đã phát? Lưu ý: khách đã nhận sẽ không xem lại được lịch sử, đồng thời hạn mức giờ/ngày/IP cũng sẽ được tính lại.`
       )
     ) {
       return;
@@ -537,6 +623,32 @@ const AdminChristmasGifts = () => {
     }
   };
 
+  const handleDeleteSignupLog = async (log: SignupIpLogRow) => {
+    if (
+      !window.confirm(
+        `Xóa bản ghi IP "${log.raw_ip || log.ip_key}" (${log.email || "—"}) để mở lại lượt đăng ký cho mạng này?`
+      )
+    ) {
+      return;
+    }
+    setDeletingLogId(log.id);
+    try {
+      const { error } = await (supabase as any)
+        .from("signup_ip_logs")
+        .delete()
+        .eq("id", log.id);
+
+      if (error) {
+        toast({ title: "Không xóa được log IP", description: error.message, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Đã gỡ 1 lượt IP khỏi nhật ký đăng ký." });
+      await fetchSignupLogs();
+    } finally {
+      setDeletingLogId(null);
+    }
+  };
+
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard?.writeText(text).then(() => {
       setCopiedId(id);
@@ -552,10 +664,12 @@ const AdminChristmasGifts = () => {
       if (filterMode === "claimed" && !acc.is_claimed) return false;
       if (!q) return true;
       const claimer = acc.claimed_by ? profileNames[acc.claimed_by] || acc.claimed_by : "";
+      const ipText = acc.claimed_ip || "";
       return (
         acc.account_data.toLowerCase().includes(q) ||
         acc.title.toLowerCase().includes(q) ||
-        claimer.toLowerCase().includes(q)
+        claimer.toLowerCase().includes(q) ||
+        ipText.toLowerCase().includes(q)
       );
     });
   }, [accounts, filterMode, searchTerm, profileNames]);
@@ -571,7 +685,7 @@ const AdminChristmasGifts = () => {
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-bold text-foreground">
-                Quản lý Quà Tặng Giáng Sinh
+                Quản lý Quà Giáng Sinh & Chống Clone IP
               </h2>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
@@ -584,7 +698,7 @@ const AdminChristmasGifts = () => {
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Điều chỉnh số acc phát mỗi giờ, thời gian hồi và kho acc ngay tại đây (áp dụng tức thì lên trang chủ).
+              Chỉnh số acc phát mỗi giờ, giới hạn đăng ký/nhận quà trên 1 IP và quản lý kho acc.
             </p>
           </div>
         </div>
@@ -594,11 +708,14 @@ const AdminChristmasGifts = () => {
           onClick={() => {
             void fetchSettings();
             void fetchAccounts();
+            void fetchSignupLogs();
           }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
         >
           <RefreshCw
-            className={`h-3.5 w-3.5 ${loadingAccounts || loadingSettings ? "animate-spin" : ""}`}
+            className={`h-3.5 w-3.5 ${
+              loadingAccounts || loadingSettings || loadingSignupLogs ? "animate-spin" : ""
+            }`}
           />
           Làm mới
         </button>
@@ -630,9 +747,7 @@ const AdminChristmasGifts = () => {
         <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-4">
           <div className="text-xs font-semibold text-red-700 dark:text-red-400 flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5" />
-            <span>
-              Đợt {currentHourLabel ? `${currentHourLabel}` : "giờ này"}
-            </span>
+            <span>Đợt {currentHourLabel || "giờ này"}</span>
           </div>
           <div className="mt-1 text-2xl font-black text-red-600 dark:text-red-400">
             {hourlyLimit > 0 ? `${hourlyClaimed}/${hourlyLimit}` : `${hourlyClaimed}/∞`}
@@ -643,12 +758,15 @@ const AdminChristmasGifts = () => {
             </div>
           )}
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" /> Hồi / nick
+        <div className="rounded-xl border border-sky-500/40 bg-sky-500/5 p-4">
+          <div className="text-xs font-semibold text-sky-700 dark:text-sky-400 flex items-center gap-1.5">
+            <Globe className="h-3.5 w-3.5" /> Giới hạn IP
           </div>
-          <div className="mt-1 text-2xl font-black text-foreground">
-            {formatCooldownHuman(cooldownMinutes)}
+          <div className="mt-1 text-sm font-black text-sky-700 dark:text-sky-300 leading-snug">
+            <div>
+              ĐK: {maxSignupsPerIp > 0 ? `${maxSignupsPerIp}/${signupIpWindowHours}h` : "∞"}
+            </div>
+            <div>Quà: {maxClaimsPerIpDaily > 0 ? `${maxClaimsPerIpDaily}/ngày` : "∞"}</div>
           </div>
         </div>
       </div>
@@ -660,7 +778,7 @@ const AdminChristmasGifts = () => {
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
-            1. Cấu hình chương trình
+            1. Cấu hình chương trình & chống clone IP
           </h3>
 
           <button
@@ -680,7 +798,7 @@ const AdminChristmasGifts = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Giới hạn số acc phát mỗi giờ toàn shop */}
+          {/* Giới hạn số acc phát mỗi giờ */}
           <div className="space-y-2 rounded-xl border border-red-500/35 bg-red-500/5 p-3.5 md:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs sm:text-sm font-bold text-red-700 dark:text-amber-300 flex items-center gap-1.5">
@@ -688,7 +806,7 @@ const AdminChristmasGifts = () => {
                 Số lượng acc tối đa phát mỗi giờ (toàn shop)
               </label>
               <span className="text-[11px] font-semibold text-muted-foreground">
-                Reset tự động đúng đầu giờ (:00 giờ VN) • Nhập 0 = không giới hạn theo giờ
+                Reset đúng đầu giờ (:00 giờ VN) • 0 = không giới hạn
               </span>
             </div>
 
@@ -718,9 +836,73 @@ const AdminChristmasGifts = () => {
                 ))}
               </div>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Ví dụ đặt <strong>5</strong>: trong khoảng 18:00–18:59 cả shop chỉ phát tối đa 5 acc; hết 5 acc sẽ khóa đến đúng <strong>19:00</strong> tự mở lại 5 suất mới. Muốn tạm dừng phát hẳn hãy bấm nút <strong>Chương trình: TẮT</strong>.
-            </p>
+          </div>
+
+          {/* Cụm Chống tạo nhiều acc / Nhận trùng IP */}
+          <div className="space-y-3 rounded-xl border border-sky-500/35 bg-sky-500/5 p-3.5 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                <Globe className="h-4 w-4" />
+                Chống tạo nhiều acc & nhận quà trùng IP (tự gộp IPv6 /64)
+              </span>
+              <span className="text-[11px] font-semibold text-muted-foreground">
+                Nhập 0 để tắt từng giới hạn
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Acc tối đa được ĐĂNG KÝ / IP
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={maxSignupsPerIp}
+                  onChange={(e) => setMaxSignupsPerIp(Number(e.target.value))}
+                  className="w-full rounded-lg border border-sky-400/40 bg-background px-3 py-2 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Trong vòng bao nhiêu giờ
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={signupIpWindowHours}
+                  onChange={(e) => setSignupIpWindowHours(Number(e.target.value))}
+                  className="w-full rounded-lg border border-sky-400/40 bg-background px-3 py-2 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Acc QUÀ tối đa / IP / ngày (giờ VN)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={maxClaimsPerIpDaily}
+                  onChange={(e) => setMaxClaimsPerIpDaily(Number(e.target.value))}
+                  className="w-full rounded-lg border border-sky-400/40 bg-background px-3 py-2 text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+                />
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={enforceIpCooldown}
+                onChange={(e) => setEnforceIpCooldown(e.target.checked)}
+                className="rounded border-border"
+              />
+              Áp dụng luôn thời gian chờ ({formatCooldownHuman(cooldownMinutes)}) theo cả IP (khách đổi sang nick clone khác cùng Wi-Fi/4G vẫn phải chờ)
+            </label>
           </div>
 
           <div className="space-y-1.5">
@@ -730,7 +912,6 @@ const AdminChristmasGifts = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder="Phát Acc Blox Fruits Miễn Phí Mỗi Giờ"
             />
           </div>
 
@@ -741,7 +922,6 @@ const AdminChristmasGifts = () => {
               value={defaultNote}
               onChange={(e) => setDefaultNote(e.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder="Nhớ đổi mật khẩu ngay sau khi nhận nhé!"
             />
           </div>
 
@@ -757,7 +937,7 @@ const AdminChristmasGifts = () => {
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-foreground">
-              Thời gian hồi riêng của từng tài khoản (phút)
+              Thời gian hồi (phút)
             </label>
             <input
               type="number"
@@ -802,7 +982,7 @@ const AdminChristmasGifts = () => {
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground flex items-center gap-1">
                 <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
-                Chống clone: tuổi nick tối thiểu (giờ)
+                Tuổi nick tối thiểu (giờ)
               </label>
               <input
                 type="number"
@@ -940,7 +1120,7 @@ const AdminChristmasGifts = () => {
         </div>
       </div>
 
-      {/* Bảng quản lý kho acc */}
+      {/* Danh sách kho acc (kèm IP nhận) */}
       <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
           <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
@@ -989,7 +1169,7 @@ const AdminChristmasGifts = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Tìm theo tài khoản, tên gói quà, người nhận..."
+            placeholder="Tìm theo tài khoản, tên gói quà, người nhận, hoặc địa chỉ IP..."
             className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
         </div>
@@ -1004,12 +1184,13 @@ const AdminChristmasGifts = () => {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-xs sm:text-sm">
+            <table className="w-full min-w-[780px] text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-border text-xs uppercase text-muted-foreground">
                   <th className="py-2 pr-3">Trạng thái</th>
                   <th className="py-2 pr-3">Gói quà & Tài khoản</th>
                   <th className="py-2 pr-3">Người nhận / Thời gian</th>
+                  <th className="py-2 pr-3">IP nhận</th>
                   <th className="py-2 text-right">Thao tác</th>
                 </tr>
               </thead>
@@ -1034,7 +1215,7 @@ const AdminChristmasGifts = () => {
                         </span>
                       </td>
 
-                      <td className="py-3 pr-3 min-w-[260px]">
+                      <td className="py-3 pr-3 min-w-[240px]">
                         {isEditing ? (
                           <div className="space-y-1.5">
                             <input
@@ -1086,6 +1267,16 @@ const AdminChristmasGifts = () => {
                           </div>
                         ) : (
                           <span>—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 pr-3 whitespace-nowrap">
+                        {row.claimed_ip ? (
+                          <code className="rounded bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground">
+                            {row.claimed_ip}
+                          </code>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </td>
 
@@ -1160,6 +1351,69 @@ const AdminChristmasGifts = () => {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Nhật ký đăng ký theo IP */}
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
+            4. Nhật ký đăng ký theo IP gần nhất ({signupLogs.length})
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            Ghi nhận qua API <code>/api/register</code> — xóa 1 dòng để gỡ lượt cho IP đó.
+          </span>
+        </div>
+
+        {loadingSignupLogs ? (
+          <div className="flex justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          </div>
+        ) : signupLogs.length === 0 ? (
+          <p className="py-6 text-center text-xs sm:text-sm text-muted-foreground">
+            Chưa có lượt đăng ký nào qua API <code>/api/register</code>.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[600px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-border uppercase text-muted-foreground">
+                  <th className="py-2 pr-3">Địa chỉ IP</th>
+                  <th className="py-2 pr-3">Khóa so khớp</th>
+                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">Thời gian</th>
+                  <th className="py-2 text-right">Gỡ lượt</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {signupLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-muted/30">
+                    <td className="py-2.5 pr-3 font-mono font-semibold text-foreground">
+                      {log.raw_ip || "—"}
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-muted-foreground">
+                      {log.ip_key}
+                    </td>
+                    <td className="py-2.5 pr-3 text-foreground">{log.email || "—"}</td>
+                    <td className="py-2.5 pr-3 text-muted-foreground whitespace-nowrap">
+                      {new Date(log.created_at).toLocaleString("vi-VN")}
+                    </td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        disabled={deletingLogId === log.id}
+                        onClick={() => handleDeleteSignupLog(log)}
+                        className="rounded-md border border-red-500/40 bg-red-500/10 p-1.5 text-red-600 hover:bg-red-500/20 dark:text-red-400 disabled:opacity-60"
+                        title="Xóa bản ghi để gỡ lượt IP"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
