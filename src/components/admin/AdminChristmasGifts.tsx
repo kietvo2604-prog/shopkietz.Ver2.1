@@ -182,16 +182,16 @@ const AdminChristmasGifts = () => {
         setTitle(row.title || "");
         setDescription(row.description || "");
         setDefaultNote(row.default_note || "");
-        setHourlyLimit(row.hourly_limit != null ? Number(row.hourly_limit) : 5);
-        setCooldownMinutes(row.cooldown_minutes != null ? Number(row.cooldown_minutes) : 120);
-        setMaxClaimsPerUser(row.max_claims_per_user != null ? Number(row.max_claims_per_user) : 0);
-        setMinAccountAgeHours(row.min_account_age_hours != null ? Number(row.min_account_age_hours) : 0);
-        setMaxSignupsPerIp(row.max_signups_per_ip != null ? Number(row.max_signups_per_ip) : 2);
+        setHourlyLimit(row.hourly_limit != null ? Math.max(0, Number(row.hourly_limit)) : 5);
+        setCooldownMinutes(row.cooldown_minutes != null ? Math.max(1, Number(row.cooldown_minutes)) : 120);
+        setMaxClaimsPerUser(row.max_claims_per_user != null ? Math.max(0, Number(row.max_claims_per_user)) : 0);
+        setMinAccountAgeHours(row.min_account_age_hours != null ? Math.max(0, Number(row.min_account_age_hours)) : 0);
+        setMaxSignupsPerIp(row.max_signups_per_ip != null ? Math.max(0, Number(row.max_signups_per_ip)) : 2);
         setSignupIpWindowHours(
-          row.signup_ip_window_hours != null ? Number(row.signup_ip_window_hours) : 24
+          row.signup_ip_window_hours != null ? Math.max(1, Number(row.signup_ip_window_hours)) : 24
         );
         setMaxClaimsPerIpDaily(
-          row.max_claims_per_ip_daily != null ? Number(row.max_claims_per_ip_daily) : 1
+          row.max_claims_per_ip_daily != null ? Math.max(0, Number(row.max_claims_per_ip_daily)) : 1
         );
         setEnforceIpCooldown(row.enforce_ip_cooldown !== false);
         setStartsAtInput(toLocalDateTimeInput(row.starts_at));
@@ -280,13 +280,13 @@ const AdminChristmasGifts = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanHourlyLimit = Math.round(Number(hourlyLimit));
-    const cleanCooldown = Math.round(Number(cooldownMinutes));
+    const cleanHourlyLimit = Math.max(0, Math.round(Number(hourlyLimit)));
+    const cleanCooldown = Math.max(1, Math.round(Number(cooldownMinutes)));
     const cleanMax = Math.max(0, Math.round(Number(maxClaimsPerUser)));
     const cleanAge = Math.max(0, Math.round(Number(minAccountAgeHours)));
-    const cleanMaxSignups = Math.round(Number(maxSignupsPerIp));
-    const cleanWindowHours = Math.round(Number(signupIpWindowHours));
-    const cleanIpDaily = Math.round(Number(maxClaimsPerIpDaily));
+    const cleanMaxSignups = Math.max(0, Math.round(Number(maxSignupsPerIp)));
+    const cleanWindowHours = Math.max(1, Math.round(Number(signupIpWindowHours)));
+    const cleanIpDaily = Math.max(0, Math.round(Number(maxClaimsPerIpDaily)));
 
     const startsIso = fromLocalDateTimeInput(startsAtInput);
     const endsIso = fromLocalDateTimeInput(endsAtInput);
