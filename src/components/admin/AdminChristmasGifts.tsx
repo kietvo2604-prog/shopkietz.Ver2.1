@@ -1,0 +1,1051 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Check,
+  Clock,
+  Copy,
+  Edit3,
+  Gift,
+  Loader2,
+  Package,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldAlert,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+
+type GiftSettingsRow = {
+  id: number;
+  enabled: boolean;
+  title: string;
+  description: string;
+  default_note: string;
+  cooldown_minutes: number;
+  max_claims_per_user: number;
+  min_account_age_hours: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  updated_at?: string;
+};
+
+type GiftAccountRow = {
+  id: string;
+  title: string;
+  account_data: string;
+  note: string | null;
+  is_claimed: boolean;
+  claimed_by: string | null;
+  claimed_at: string | null;
+  created_at: string;
+};
+
+const COOLDOWN_PRESETS = [
+  { label: "15 phút", mins: 15 },
+  { label: "30 phút", mins: 30 },
+  { label: "1 giờ", mins: 60 },
+  { label: "2 giờ", mins: 120 },
+  { label: "6 giờ", mins: 360 },
+  { label: "12 giờ", mins: 720 },
+  { label: "24 giờ", mins: 1440 },
+];
+
+const toLocalDateTimeInput = (iso: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+};
+
+const fromLocalDateTimeInput = (val: string): string | null => {
+  if (!val.trim()) return null;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+const formatCooldownHuman = (mins: number): string => {
+  if (mins >= 1440 && mins % 1440 === 0) return `${mins / 1440} ngày`;
+  if (mins >= 60 && mins % 60 === 0) return `${mins / 60} giờ`;
+  if (mins > 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${h}h ${m}p`;
+  }
+  return `${mins} phút`;
+};
+
+const AdminChristmasGifts = () => {
+  const { toast } = useToast();
+
+  // State cấu hình
+  const [loadingSettings, setLoadingSettings] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [enabled, setEnabled] = useState(true);
+  const [title, setTitle] = useState("Phát Acc Blox Fruits Miễn Phí Mỗi 2 Giờ");
+  const [description, setDescription] = useState(
+    "Mỗi tài khoản shop được nhận miễn phí 1 acc ngẫu nhiên sau mỗi chu kỳ. Hết thời gian chờ quay lại bấm nhận tiếp!"
+  );
+  const [defaultNote, setDefaultNote] = useState("Nhớ đổi mật khẩu ngay sau khi nhận nhé!");
+  const [cooldownMinutes, setCooldownMinutes] = useState(120);
+  const [maxClaimsPerUser, setMaxClaimsPerUser] = useState(0);
+  const [minAccountAgeHours, setMinAccountAgeHours] = useState(0);
+  const [startsAtInput, setStartsAtInput] = useState("");
+  const [endsAtInput, setEndsAtInput] = useState("");
+
+  // State nhập kho hàng loạt
+  const [bulkTitle, setBulkTitle] = useState("Acc Blox Fruits Random Noel");
+  const [bulkNote, setBulkNote] = useState("");
+  const [bulkLines, setBulkLines] = useState("");
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [importing, setImporting] = useState(false);
+
+  // State danh sách kho & thống kê
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
+  const [accounts, setAccounts] = useState<GiftAccountRow[]>([]);
+  const [profileNames, setProfileNames] = useState<Record<string, string>>({});
+  const [totalCount, setTotalCount] = useState(0);
+  const [unclaimedCount, setUnclaimedCount] = useState(0);
+  const [claimedCount, setClaimedCount] = useState(0);
+
+  const [filterMode, setFilterMode] = useState<"all" | "unclaimed" | "claimed">("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [clearingClaimed, setClearingClaimed] = useState(false);
+
+  // State sửa 1 acc
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editData, setEditData] = useState("");
+  const [editNote, setEditNote] = useState("");
+
+  const fetchSettings = useCallback(async () => {
+    setLoadingSettings(true);
+    try {
+      const { data, error } = await (supabase as any)
+        .from("christmas_gift_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error) {
+        toast({
+          title: "Chưa tải được cấu hình",
+          description: "Hãy kiểm tra đã chạy file SQL tạo bảng christmas_gift_settings chưa.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (data) {
+        const row = data as GiftSettingsRow;
+        setEnabled(Boolean(row.enabled));
+        setTitle(row.title || "");
+        setDescription(row.description || "");
+        setDefaultNote(row.default_note || "");
+        setCooldownMinutes(Number(row.cooldown_minutes || 120));
+        setMaxClaimsPerUser(Number(row.max_claims_per_user || 0));
+        setMinAccountAgeHours(Number(row.min_account_age_hours || 0));
+        setStartsAtInput(toLocalDateTimeInput(row.starts_at));
+        setEndsAtInput(toLocalDateTimeInput(row.ends_at));
+      }
+    } finally {
+      setLoadingSettings(false);
+    }
+  }, [toast]);
+
+  const fetchAccounts = useCallback(async () => {
+    setLoadingAccounts(true);
+    try {
+      const [totalRes, unclaimedRes, claimedRes, listRes] = await Promise.all([
+        (supabase as any)
+          .from("christmas_free_accounts")
+          .select("id", { count: "exact", head: true }),
+        (supabase as any)
+          .from("christmas_free_accounts")
+          .select("id", { count: "exact", head: true })
+          .eq("is_claimed", false),
+        (supabase as any)
+          .from("christmas_free_accounts")
+          .select("id", { count: "exact", head: true })
+          .eq("is_claimed", true),
+        (supabase as any)
+          .from("christmas_free_accounts")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(500),
+      ]);
+
+      setTotalCount(Number(totalRes.count || 0));
+      setUnclaimedCount(Number(unclaimedRes.count || 0));
+      setClaimedCount(Number(claimedRes.count || 0));
+
+      const rows = (listRes.data as GiftAccountRow[]) || [];
+      setAccounts(rows);
+
+      // Lấy tên hiển thị của khách đã nhận (bỏ qua nếu không có quyền đọc profiles)
+      const userIds = Array.from(
+        new Set(rows.map((r) => r.claimed_by).filter((id): id is string => Boolean(id)))
+      );
+      if (userIds.length > 0) {
+        const { data: profData } = await (supabase as any)
+          .from("profiles")
+          .select("user_id, display_name")
+          .in("user_id", userIds);
+        if (Array.isArray(profData)) {
+          const map: Record<string, string> = {};
+          profData.forEach((p: any) => {
+            if (p.user_id && p.display_name) {
+              map[p.user_id] = p.display_name;
+            }
+          });
+          setProfileNames(map);
+        }
+      } else {
+        setProfileNames({});
+      }
+    } finally {
+      setLoadingAccounts(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchSettings();
+    void fetchAccounts();
+  }, [fetchSettings, fetchAccounts]);
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCooldown = Math.round(Number(cooldownMinutes));
+    const cleanMax = Math.max(0, Math.round(Number(maxClaimsPerUser)));
+    const cleanAge = Math.max(0, Math.round(Number(minAccountAgeHours)));
+
+    if (!Number.isFinite(cleanCooldown) || cleanCooldown < 1 || cleanCooldown > 10080) {
+      toast({
+        title: "Thời gian chờ không hợp lệ",
+        description: "Nhập từ 1 đến 10.080 phút (tối đa 7 ngày).",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const startsIso = fromLocalDateTimeInput(startsAtInput);
+    const endsIso = fromLocalDateTimeInput(endsAtInput);
+    if (startsIso && endsIso && new Date(startsIso) >= new Date(endsIso)) {
+      toast({
+        title: "Mốc thời gian chưa hợp lý",
+        description: "Thời gian kết thúc phải lớn hơn thời gian bắt đầu.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      const payload: GiftSettingsRow = {
+        id: 1,
+        enabled,
+        title: title.trim() || "Phát Acc Blox Fruits Miễn Phí",
+        description:
+          description.trim() ||
+          "Mỗi tài khoản shop được nhận miễn phí 1 acc ngẫu nhiên sau mỗi chu kỳ.",
+        default_note: defaultNote.trim() || "Nhớ đổi mật khẩu ngay sau khi nhận nhé!",
+        cooldown_minutes: cleanCooldown,
+        max_claims_per_user: cleanMax,
+        min_account_age_hours: cleanAge,
+        starts_at: startsIso,
+        ends_at: endsIso,
+        updated_at: new Date().toISOString(),
+      };
+
+      const { error } = await (supabase as any)
+        .from("christmas_gift_settings")
+        .upsert(payload, { onConflict: "id" });
+
+      if (error) {
+        toast({
+          title: "Lưu cấu hình thất bại",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "Đã lưu cấu hình Quà Giáng Sinh!",
+        description: enabled
+          ? `Đang bật • Chu kỳ ${formatCooldownHuman(cleanCooldown)} / lượt`
+          : "Chương trình đã tạm tắt trên trang chủ.",
+      });
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const parsedBulkLines = useMemo(
+    () =>
+      bulkLines
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [bulkLines]
+  );
+
+  const handleBulkImport = async () => {
+    if (parsedBulkLines.length === 0) {
+      toast({
+        title: "Chưa có dữ liệu acc",
+        description: "Dán mỗi dòng 1 tài khoản (ví dụ: taikhoan|matkhau).",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const existingSet = new Set(accounts.map((a) => a.account_data.trim()));
+    const seenBatch = new Set<string>();
+    const rowsToInsert: { title: string; account_data: string; note: string | null }[] = [];
+    let skipped = 0;
+
+    for (const line of parsedBulkLines) {
+      if (skipDuplicates && (existingSet.has(line) || seenBatch.has(line))) {
+        skipped += 1;
+        continue;
+      }
+      seenBatch.add(line);
+      rowsToInsert.push({
+        title: bulkTitle.trim() || "Acc Blox Fruits Random Noel",
+        account_data: line,
+        note: bulkNote.trim() || null,
+      });
+    }
+
+    if (rowsToInsert.length === 0) {
+      toast({
+        title: "Không có acc mới để thêm",
+        description: `Đã bỏ qua ${skipped} dòng trùng lặp.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const { error } = await (supabase as any)
+        .from("christmas_free_accounts")
+        .insert(rowsToInsert);
+
+      if (error) {
+        toast({
+          title: "Thêm acc thất bại",
+          description: error.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setBulkLines("");
+      toast({
+        title: `Đã thêm ${rowsToInsert.length} acc vào kho!`,
+        description: skipped > 0 ? `Đã bỏ qua ${skipped} dòng trùng.` : undefined,
+      });
+      await fetchAccounts();
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleStartEdit = (row: GiftAccountRow) => {
+    setEditingId(row.id);
+    setEditTitle(row.title);
+    setEditData(row.account_data);
+    setEditNote(row.note || "");
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    if (!editData.trim()) {
+      toast({ title: "Thông tin acc không được trống", variant: "destructive" });
+      return;
+    }
+    setBusyId(id);
+    try {
+      const { error } = await (supabase as any)
+        .from("christmas_free_accounts")
+        .update({
+          title: editTitle.trim() || "Acc Blox Fruits Random Noel",
+          account_data: editData.trim(),
+          note: editNote.trim() || null,
+        })
+        .eq("id", id);
+
+      if (error) {
+        toast({ title: "Cập nhật thất bại", description: error.message, variant: "destructive" });
+        return;
+      }
+
+      setEditingId(null);
+      toast({ title: "Đã cập nhật thông tin acc!" });
+      await fetchAccounts();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReleaseAccount = async (row: GiftAccountRow) => {
+    if (
+      !window.confirm(
+        `Đưa acc "${row.account_data}" quay lại kho CHƯA PHÁT để khách khác có thể nhận?`
+      )
+    ) {
+      return;
+    }
+    setBusyId(row.id);
+    try {
+      const { error } = await (supabase as any)
+        .from("christmas_free_accounts")
+        .update({
+          is_claimed: false,
+          claimed_by: null,
+          claimed_at: null,
+        })
+        .eq("id", row.id);
+
+      if (error) {
+        toast({ title: "Không mở khóa lại được", description: error.message, variant: "destructive" });
+        return;
+      }
+
+      toast({ title: "Đã trả acc về kho chưa phát!" });
+      await fetchAccounts();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteAccount = async (row: GiftAccountRow) => {
+    if (!window.confirm(`Xóa vĩnh viễn acc "${row.account_data}" khỏi kho?`)) return;
+    setBusyId(row.id);
+    try {
+      const { error } = await (supabase as any)
+        .from("christmas_free_accounts")
+        .delete()
+        .eq("id", row.id);
+
+      if (error) {
+        toast({ title: "Xóa thất bại", description: error.message, variant: "destructive" });
+        return;
+      }
+
+      toast({ title: "Đã xóa acc khỏi kho!" });
+      await fetchAccounts();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleClearClaimed = async () => {
+    if (claimedCount <= 0) return;
+    if (
+      !window.confirm(
+        `Xóa TOÀN BỘ ${claimedCount} acc đã phát? Lưu ý: khách đã nhận sẽ không xem lại được lịch sử và thời gian chờ 2h cũng sẽ mất.`
+      )
+    ) {
+      return;
+    }
+    setClearingClaimed(true);
+    try {
+      const { error } = await (supabase as any)
+        .from("christmas_free_accounts")
+        .delete()
+        .eq("is_claimed", true);
+
+      if (error) {
+        toast({ title: "Xóa lịch sử thất bại", description: error.message, variant: "destructive" });
+        return;
+      }
+
+      toast({ title: `Đã dọn ${claimedCount} acc đã phát.` });
+      await fetchAccounts();
+    } finally {
+      setClearingClaimed(false);
+    }
+  };
+
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(id);
+      toast({ title: "Đã copy!" });
+      window.setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1800);
+    });
+  };
+
+  const filteredAccounts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return accounts.filter((acc) => {
+      if (filterMode === "unclaimed" && acc.is_claimed) return false;
+      if (filterMode === "claimed" && !acc.is_claimed) return false;
+      if (!q) return true;
+      const claimer = acc.claimed_by ? (profileNames[acc.claimed_by] || acc.claimed_by) : "";
+      return (
+        acc.account_data.toLowerCase().includes(q) ||
+        acc.title.toLowerCase().includes(q) ||
+        claimer.toLowerCase().includes(q)
+      );
+    });
+  }, [accounts, filterMode, searchTerm, profileNames]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header & thống kê nhanh */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-red-600 to-amber-500 text-white shadow-sm">
+            <Gift className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold text-foreground">
+                Quản lý Quà Tặng Giáng Sinh
+              </h2>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                  enabled
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    : "bg-red-500/15 text-red-600 dark:text-red-400"
+                }`}
+              >
+                {enabled ? "Đang bật" : "Tạm tắt"}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Mọi thay đổi áp dụng ngay lên trang chủ ShopKietZ (không cần sửa code hay deploy lại).
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            void fetchSettings();
+            void fetchAccounts();
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loadingAccounts || loadingSettings ? "animate-spin" : ""}`} />
+          Làm mới
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+            <Package className="h-3.5 w-3.5" /> Tổng trong kho
+          </div>
+          <div className="mt-1 text-2xl font-black text-foreground">{totalCount}</div>
+        </div>
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-4">
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+            <Gift className="h-3.5 w-3.5" /> Còn chưa phát
+          </div>
+          <div className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            {unclaimedCount}
+          </div>
+        </div>
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
+          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+            <Check className="h-3.5 w-3.5" /> Đã phát
+          </div>
+          <div className="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">
+            {claimedCount}
+          </div>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+            <Clock className="h-3.5 w-3.5" /> Chu kỳ hồi
+          </div>
+          <div className="mt-1 text-2xl font-black text-foreground">
+            {formatCooldownHuman(cooldownMinutes)}
+          </div>
+        </div>
+      </div>
+
+      {/* Form cấu hình chương trình */}
+      <form
+        onSubmit={handleSaveSettings}
+        className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
+            1. Cấu hình chương trình
+          </h3>
+
+          <button
+            type="button"
+            onClick={() => setEnabled((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition border ${
+              enabled
+                ? "border-emerald-500 bg-emerald-600 text-white"
+                : "border-border bg-muted text-muted-foreground"
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${enabled ? "bg-white" : "bg-muted-foreground"}`}
+            />
+            {enabled ? "Chương trình: BẬT" : "Chương trình: TẮT"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-foreground">Tiêu đề hiển thị</label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              placeholder="Phát Acc Blox Fruits Miễn Phí Mỗi 2 Giờ"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-foreground">Ghi chú mặc định kèm acc</label>
+            <input
+              type="text"
+              value={defaultNote}
+              onChange={(e) => setDefaultNote(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              placeholder="Nhớ đổi mật khẩu ngay sau khi nhận nhé!"
+            />
+          </div>
+
+          <div className="space-y-1.5 md:col-span-2">
+            <label className="text-xs font-semibold text-foreground">Mô tả / Thể lệ</label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-foreground">
+              Thời gian hồi giữa 2 lần nhận (phút)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={10080}
+              value={cooldownMinutes}
+              onChange={(e) => setCooldownMinutes(Number(e.target.value))}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {COOLDOWN_PRESETS.map((p) => (
+                <button
+                  key={p.mins}
+                  type="button"
+                  onClick={() => setCooldownMinutes(p.mins)}
+                  className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                    cooldownMinutes === p.mins
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-muted/50 text-foreground hover:bg-muted"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Giới hạn lượt / nick (0 = không giới hạn)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={maxClaimsPerUser}
+                onChange={(e) => setMaxClaimsPerUser(Number(e.target.value))}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
+                Chống clone: tuổi nick tối thiểu (giờ)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={minAccountAgeHours}
+                onChange={(e) => setMinAccountAgeHours(Number(e.target.value))}
+                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-foreground">
+                Bắt đầu (để trống = mở ngay)
+              </label>
+              {startsAtInput && (
+                <button
+                  type="button"
+                  onClick={() => setStartsAtInput("")}
+                  className="text-[11px] font-semibold text-red-500 hover:underline"
+                >
+                  Xóa mốc
+                </button>
+              )}
+            </div>
+            <input
+              type="datetime-local"
+              value={startsAtInput}
+              onChange={(e) => setStartsAtInput(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-foreground">
+                Kết thúc (để trống = chạy đến khi tắt)
+              </label>
+              {endsAtInput && (
+                <button
+                  type="button"
+                  onClick={() => setEndsAtInput("")}
+                  className="text-[11px] font-semibold text-red-500 hover:underline"
+                >
+                  Xóa mốc
+                </button>
+              )}
+            </div>
+            <input
+              type="datetime-local"
+              value={endsAtInput}
+              onChange={(e) => setEndsAtInput(e.target.value)}
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={savingSettings || loadingSettings}
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-sm hover:opacity-90 disabled:opacity-60 transition"
+          >
+            {savingSettings ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            <span>Lưu cấu hình</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Nhập kho hàng loạt */}
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
+            2. Nhập thêm acc vào kho (mỗi dòng 1 acc)
+          </h3>
+          <span className="text-xs font-semibold text-muted-foreground">
+            Đã phát hiện: <strong className="text-foreground">{parsedBulkLines.length}</strong> dòng
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <input
+            type="text"
+            value={bulkTitle}
+            onChange={(e) => setBulkTitle(e.target.value)}
+            placeholder="Tên gói quà (vd: Acc Blox Fruits Random Noel)"
+            className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+          <input
+            type="text"
+            value={bulkNote}
+            onChange={(e) => setBulkNote(e.target.value)}
+            placeholder="Ghi chú riêng (để trống sẽ dùng ghi chú mặc định)"
+            className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+        </div>
+
+        <textarea
+          rows={5}
+          value={bulkLines}
+          onChange={(e) => setBulkLines(e.target.value)}
+          placeholder={"taikhoan1|matkhau1\ntaikhoan2|matkhau2\ntaikhoan3|matkhau3"}
+          className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={skipDuplicates}
+              onChange={(e) => setSkipDuplicates(e.target.checked)}
+              className="rounded border-border"
+            />
+            Bỏ qua dòng trùng lặp trong kho hiện tại
+          </label>
+
+          <button
+            type="button"
+            disabled={importing || parsedBulkLines.length === 0}
+            onClick={handleBulkImport}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60 transition"
+          >
+            {importing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload className="h-4 w-4" />
+            )}
+            <span>Thêm {parsedBulkLines.length || ""} acc vào kho</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bảng quản lý kho acc */}
+      <div className="rounded-xl border border-border bg-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">
+            3. Danh sách kho acc ({filteredAccounts.length} hiển thị)
+          </h3>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: `Tất cả (${accounts.length})` },
+                { id: "unclaimed", label: `Chưa phát (${unclaimedCount})` },
+                { id: "claimed", label: `Đã phát (${claimedCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterMode(tab.id)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
+                  filterMode === tab.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+
+            {claimedCount > 0 && (
+              <button
+                type="button"
+                disabled={clearingClaimed}
+                onClick={handleClearClaimed}
+                className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-500/20 dark:text-red-400 transition disabled:opacity-60"
+              >
+                <Trash2 className="h-3 w-3" />
+                Dọn acc đã phát
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm theo tài khoản, tên gói quà, người nhận..."
+            className="w-full rounded-lg border border-border bg-background pl-9 pr-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+        </div>
+
+        {loadingAccounts ? (
+          <div className="flex justify-center py-10">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : filteredAccounts.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Chưa có tài khoản nào khớp bộ lọc.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase text-muted-foreground">
+                  <th className="py-2 pr-3">Trạng thái</th>
+                  <th className="py-2 pr-3">Gói quà & Tài khoản</th>
+                  <th className="py-2 pr-3">Người nhận / Thời gian</th>
+                  <th className="py-2 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {filteredAccounts.map((row) => {
+                  const isEditing = editingId === row.id;
+                  const claimerLabel = row.claimed_by
+                    ? profileNames[row.claimed_by] || `${row.claimed_by.slice(0, 8)}...`
+                    : "—";
+
+                  return (
+                    <tr key={row.id} className="align-top hover:bg-muted/30">
+                      <td className="py-3 pr-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            row.is_claimed
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                        >
+                          {row.is_claimed ? "Đã phát" : "Chưa phát"}
+                        </span>
+                      </td>
+
+                      <td className="py-3 pr-3 min-w-[260px]">
+                        {isEditing ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                              placeholder="Tên gói quà"
+                            />
+                            <input
+                              type="text"
+                              value={editData}
+                              onChange={(e) => setEditData(e.target.value)}
+                              className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs"
+                              placeholder="user|pass"
+                            />
+                            <input
+                              type="text"
+                              value={editNote}
+                              onChange={(e) => setEditNote(e.target.value)}
+                              className="w-full rounded border border-border bg-background px-2 py-1 text-xs"
+                              placeholder="Ghi chú riêng"
+                            />
+                          </div>
+                        ) : (
+                          <div className="space-y-0.5">
+                            <div className="text-[11px] font-semibold text-muted-foreground">
+                              {row.title}
+                            </div>
+                            <code className="block break-all font-mono text-xs font-bold text-foreground">
+                              {row.account_data}
+                            </code>
+                            {row.note && (
+                              <div className="text-[11px] text-muted-foreground">{row.note}</div>
+                            )}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3 pr-3 whitespace-nowrap text-xs text-muted-foreground">
+                        {row.is_claimed ? (
+                          <div className="space-y-0.5">
+                            <div className="font-semibold text-foreground">{claimerLabel}</div>
+                            <div>
+                              {row.claimed_at
+                                ? new Date(row.claimed_at).toLocaleString("vi-VN")
+                                : ""}
+                            </div>
+                          </div>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {isEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyId === row.id}
+                                onClick={() => handleSaveEdit(row.id)}
+                                className="rounded-md bg-emerald-600 p-1.5 text-white hover:bg-emerald-700"
+                                title="Lưu"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                className="rounded-md border border-border bg-background p-1.5 text-foreground hover:bg-muted"
+                                title="Hủy"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(row.id, row.account_data)}
+                                className="rounded-md border border-border bg-background p-1.5 text-foreground hover:bg-muted"
+                                title="Copy"
+                              >
+                                {copiedId === row.id ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(row)}
+                                className="rounded-md border border-border bg-background p-1.5 text-foreground hover:bg-muted"
+                                title="Sửa"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              {row.is_claimed && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === row.id}
+                                  onClick={() => handleReleaseAccount(row)}
+                                  className="rounded-md border border-amber-500/40 bg-amber-500/10 p-1.5 text-amber-600 hover:bg-amber-500/20 dark:text-amber-300"
+                                  title="Trả về kho chưa phát"
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={busyId === row.id}
+                                onClick={() => handleDeleteAccount(row)}
+                                className="rounded-md border border-red-500/40 bg-red-500/10 p-1.5 text-red-600 hover:bg-red-500/20 dark:text-red-400"
+                                title="Xóa"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default AdminChristmasGifts;
