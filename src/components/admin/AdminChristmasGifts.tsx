@@ -7,6 +7,7 @@ import {
   Copy,
   Edit3,
   Gift,
+  Layers,
   Loader2,
   Package,
   RefreshCw,
@@ -25,6 +26,7 @@ type GiftSettingsRow = {
   title: string;
   description: string;
   default_note: string;
+  hourly_limit: number;
   cooldown_minutes: number;
   max_claims_per_user: number;
   min_account_age_hours: number;
@@ -43,6 +45,16 @@ type GiftAccountRow = {
   claimed_at: string | null;
   created_at: string;
 };
+
+const HOURLY_LIMIT_PRESETS = [
+  { label: "Không GH", value: 0 },
+  { label: "1 / giờ", value: 1 },
+  { label: "2 / giờ", value: 2 },
+  { label: "3 / giờ", value: 3 },
+  { label: "5 / giờ", value: 5 },
+  { label: "10 / giờ", value: 10 },
+  { label: "20 / giờ", value: 20 },
+];
 
 const COOLDOWN_PRESETS = [
   { label: "15 phút", mins: 15 },
@@ -81,6 +93,18 @@ const formatCooldownHuman = (mins: number): string => {
   return `${mins} phút`;
 };
 
+const formatHourVN = (iso: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+};
+
 const AdminChristmasGifts = () => {
   const { toast } = useToast();
 
@@ -88,16 +112,22 @@ const AdminChristmasGifts = () => {
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [enabled, setEnabled] = useState(true);
-  const [title, setTitle] = useState("Phát Acc Blox Fruits Miễn Phí Mỗi 2 Giờ");
+  const [title, setTitle] = useState("Phát Acc Blox Fruits Miễn Phí Mỗi Giờ");
   const [description, setDescription] = useState(
-    "Mỗi tài khoản shop được nhận miễn phí 1 acc ngẫu nhiên sau mỗi chu kỳ. Hết thời gian chờ quay lại bấm nhận tiếp!"
+    "Chỉ phát giới hạn số lượng acc mỗi khung giờ. Canh đúng đầu giờ vào săn quà ngay nhé!"
   );
   const [defaultNote, setDefaultNote] = useState("Nhớ đổi mật khẩu ngay sau khi nhận nhé!");
+  const [hourlyLimit, setHourlyLimit] = useState(5);
   const [cooldownMinutes, setCooldownMinutes] = useState(120);
   const [maxClaimsPerUser, setMaxClaimsPerUser] = useState(0);
   const [minAccountAgeHours, setMinAccountAgeHours] = useState(0);
   const [startsAtInput, setStartsAtInput] = useState("");
   const [endsAtInput, setEndsAtInput] = useState("");
+
+  // State thống kê khung giờ hiện tại từ server
+  const [hourlyClaimed, setHourlyClaimed] = useState(0);
+  const [currentHourLabel, setCurrentHourLabel] = useState("");
+  const [nextHourLabel, setNextHourLabel] = useState("");
 
   // State nhập kho hàng loạt
   const [bulkTitle, setBulkTitle] = useState("Acc Blox Fruits Random Noel");
@@ -129,32 +159,42 @@ const AdminChristmasGifts = () => {
   const fetchSettings = useCallback(async () => {
     setLoadingSettings(true);
     try {
-      const { data, error } = await (supabase as any)
-        .from("christmas_gift_settings")
-        .select("*")
-        .eq("id", 1)
-        .maybeSingle();
+      const [settingsRes, statusRes] = await Promise.all([
+        (supabase as any)
+          .from("christmas_gift_settings")
+          .select("*")
+          .eq("id", 1)
+          .maybeSingle(),
+        (supabase as any).rpc("get_christmas_gift_status"),
+      ]);
 
-      if (error) {
+      if (settingsRes.error) {
         toast({
           title: "Chưa tải được cấu hình",
-          description: "Hãy kiểm tra đã chạy file SQL tạo bảng christmas_gift_settings chưa.",
+          description: "Hãy kiểm tra đã chạy file SQL cập nhật bảng christmas_gift_settings chưa.",
           variant: "destructive",
         });
         return;
       }
 
-      if (data) {
-        const row = data as GiftSettingsRow;
+      if (settingsRes.data) {
+        const row = settingsRes.data as GiftSettingsRow;
         setEnabled(Boolean(row.enabled));
         setTitle(row.title || "");
         setDescription(row.description || "");
         setDefaultNote(row.default_note || "");
-        setCooldownMinutes(Number(row.cooldown_minutes || 120));
-        setMaxClaimsPerUser(Number(row.max_claims_per_user || 0));
-        setMinAccountAgeHours(Number(row.min_account_age_hours || 0));
+        setHourlyLimit(row.hourly_limit != null ? Number(row.hourly_limit) : 5);
+        setCooldownMinutes(row.cooldown_minutes != null ? Number(row.cooldown_minutes) : 120);
+        setMaxClaimsPerUser(row.max_claims_per_user != null ? Number(row.max_claims_per_user) : 0);
+        setMinAccountAgeHours(row.min_account_age_hours != null ? Number(row.min_account_age_hours) : 0);
         setStartsAtInput(toLocalDateTimeInput(row.starts_at));
         setEndsAtInput(toLocalDateTimeInput(row.ends_at));
+      }
+
+      if (!statusRes.error && statusRes.data) {
+        setHourlyClaimed(Number(statusRes.data.hourly_claimed ?? 0));
+        setCurrentHourLabel(formatHourVN(statusRes.data.current_hour_at || null));
+        setNextHourLabel(formatHourVN(statusRes.data.next_hour_at || null));
       }
     } finally {
       setLoadingSettings(false);
@@ -164,7 +204,7 @@ const AdminChristmasGifts = () => {
   const fetchAccounts = useCallback(async () => {
     setLoadingAccounts(true);
     try {
-      const [totalRes, unclaimedRes, claimedRes, listRes] = await Promise.all([
+      const [totalRes, unclaimedRes, claimedRes, listRes, statusRes] = await Promise.all([
         (supabase as any)
           .from("christmas_free_accounts")
           .select("id", { count: "exact", head: true }),
@@ -181,16 +221,22 @@ const AdminChristmasGifts = () => {
           .select("*")
           .order("created_at", { ascending: false })
           .limit(500),
+        (supabase as any).rpc("get_christmas_gift_status"),
       ]);
 
       setTotalCount(Number(totalRes.count || 0));
       setUnclaimedCount(Number(unclaimedRes.count || 0));
       setClaimedCount(Number(claimedRes.count || 0));
 
+      if (!statusRes.error && statusRes.data) {
+        setHourlyClaimed(Number(statusRes.data.hourly_claimed ?? 0));
+        setCurrentHourLabel(formatHourVN(statusRes.data.current_hour_at || null));
+        setNextHourLabel(formatHourVN(statusRes.data.next_hour_at || null));
+      }
+
       const rows = (listRes.data as GiftAccountRow[]) || [];
       setAccounts(rows);
 
-      // Lấy tên hiển thị của khách đã nhận (bỏ qua nếu không có quyền đọc profiles)
       const userIds = Array.from(
         new Set(rows.map((r) => r.claimed_by).filter((id): id is string => Boolean(id)))
       );
@@ -223,9 +269,19 @@ const AdminChristmasGifts = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanHourlyLimit = Math.round(Number(hourlyLimit));
     const cleanCooldown = Math.round(Number(cooldownMinutes));
     const cleanMax = Math.max(0, Math.round(Number(maxClaimsPerUser)));
     const cleanAge = Math.max(0, Math.round(Number(minAccountAgeHours)));
+
+    if (!Number.isFinite(cleanHourlyLimit) || cleanHourlyLimit < 0 || cleanHourlyLimit > 1000) {
+      toast({
+        title: "Số lượng acc/giờ không hợp lệ",
+        description: "Nhập từ 0 (không giới hạn) đến 1.000 acc mỗi giờ.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     if (!Number.isFinite(cleanCooldown) || cleanCooldown < 1 || cleanCooldown > 10080) {
       toast({
@@ -252,11 +308,12 @@ const AdminChristmasGifts = () => {
       const payload: GiftSettingsRow = {
         id: 1,
         enabled,
-        title: title.trim() || "Phát Acc Blox Fruits Miễn Phí",
+        title: title.trim() || "Phát Acc Blox Fruits Miễn Phí Mỗi Giờ",
         description:
           description.trim() ||
-          "Mỗi tài khoản shop được nhận miễn phí 1 acc ngẫu nhiên sau mỗi chu kỳ.",
+          "Chỉ phát giới hạn số lượng acc mỗi khung giờ. Canh đúng đầu giờ vào săn quà ngay nhé!",
         default_note: defaultNote.trim() || "Nhớ đổi mật khẩu ngay sau khi nhận nhé!",
+        hourly_limit: cleanHourlyLimit,
         cooldown_minutes: cleanCooldown,
         max_claims_per_user: cleanMax,
         min_account_age_hours: cleanAge,
@@ -281,9 +338,12 @@ const AdminChristmasGifts = () => {
       toast({
         title: "Đã lưu cấu hình Quà Giáng Sinh!",
         description: enabled
-          ? `Đang bật • Chu kỳ ${formatCooldownHuman(cleanCooldown)} / lượt`
+          ? `Đang bật • ${
+              cleanHourlyLimit > 0 ? `${cleanHourlyLimit} acc/giờ` : "Không GH/giờ"
+            } • Hồi ${formatCooldownHuman(cleanCooldown)}/nick`
           : "Chương trình đã tạm tắt trên trang chủ.",
       });
+      await fetchSettings();
     } finally {
       setSavingSettings(false);
     }
@@ -453,7 +513,7 @@ const AdminChristmasGifts = () => {
     if (claimedCount <= 0) return;
     if (
       !window.confirm(
-        `Xóa TOÀN BỘ ${claimedCount} acc đã phát? Lưu ý: khách đã nhận sẽ không xem lại được lịch sử và thời gian chờ 2h cũng sẽ mất.`
+        `Xóa TOÀN BỘ ${claimedCount} acc đã phát? Lưu ý: khách đã nhận sẽ không xem lại được lịch sử và hạn mức giờ này / thời gian chờ cũng sẽ được tính lại.`
       )
     ) {
       return;
@@ -491,7 +551,7 @@ const AdminChristmasGifts = () => {
       if (filterMode === "unclaimed" && acc.is_claimed) return false;
       if (filterMode === "claimed" && !acc.is_claimed) return false;
       if (!q) return true;
-      const claimer = acc.claimed_by ? (profileNames[acc.claimed_by] || acc.claimed_by) : "";
+      const claimer = acc.claimed_by ? profileNames[acc.claimed_by] || acc.claimed_by : "";
       return (
         acc.account_data.toLowerCase().includes(q) ||
         acc.title.toLowerCase().includes(q) ||
@@ -524,7 +584,7 @@ const AdminChristmasGifts = () => {
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Mọi thay đổi áp dụng ngay lên trang chủ ShopKietZ (không cần sửa code hay deploy lại).
+              Điều chỉnh số acc phát mỗi giờ, thời gian hồi và kho acc ngay tại đây (áp dụng tức thì lên trang chủ).
             </p>
           </div>
         </div>
@@ -537,12 +597,14 @@ const AdminChristmasGifts = () => {
           }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loadingAccounts || loadingSettings ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${loadingAccounts || loadingSettings ? "animate-spin" : ""}`}
+          />
           Làm mới
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
             <Package className="h-3.5 w-3.5" /> Tổng trong kho
@@ -559,15 +621,31 @@ const AdminChristmasGifts = () => {
         </div>
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4">
           <div className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5" /> Đã phát
+            <Check className="h-3.5 w-3.5" /> Đã phát tổng
           </div>
           <div className="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">
             {claimedCount}
           </div>
         </div>
+        <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-4">
+          <div className="text-xs font-semibold text-red-700 dark:text-red-400 flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5" />
+            <span>
+              Đợt {currentHourLabel ? `${currentHourLabel}` : "giờ này"}
+            </span>
+          </div>
+          <div className="mt-1 text-2xl font-black text-red-600 dark:text-red-400">
+            {hourlyLimit > 0 ? `${hourlyClaimed}/${hourlyLimit}` : `${hourlyClaimed}/∞`}
+          </div>
+          {nextHourLabel && (
+            <div className="mt-0.5 text-[10px] font-medium text-muted-foreground">
+              Reset lúc {nextHourLabel}
+            </div>
+          )}
+        </div>
         <div className="rounded-xl border border-border bg-card p-4">
           <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" /> Chu kỳ hồi
+            <Clock className="h-3.5 w-3.5" /> Hồi / nick
           </div>
           <div className="mt-1 text-2xl font-black text-foreground">
             {formatCooldownHuman(cooldownMinutes)}
@@ -602,6 +680,49 @@ const AdminChristmasGifts = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Giới hạn số acc phát mỗi giờ toàn shop */}
+          <div className="space-y-2 rounded-xl border border-red-500/35 bg-red-500/5 p-3.5 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs sm:text-sm font-bold text-red-700 dark:text-amber-300 flex items-center gap-1.5">
+                <Layers className="h-4 w-4" />
+                Số lượng acc tối đa phát mỗi giờ (toàn shop)
+              </label>
+              <span className="text-[11px] font-semibold text-muted-foreground">
+                Reset tự động đúng đầu giờ (:00 giờ VN) • Nhập 0 = không giới hạn theo giờ
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <input
+                type="number"
+                min={0}
+                max={1000}
+                value={hourlyLimit}
+                onChange={(e) => setHourlyLimit(Number(e.target.value))}
+                className="w-full sm:w-40 rounded-lg border border-red-400/50 bg-background px-3 py-2 text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-red-500/40"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {HOURLY_LIMIT_PRESETS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    onClick={() => setHourlyLimit(p.value)}
+                    className={`rounded-md border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                      hourlyLimit === p.value
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-border bg-background text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Ví dụ đặt <strong>5</strong>: trong khoảng 18:00–18:59 cả shop chỉ phát tối đa 5 acc; hết 5 acc sẽ khóa đến đúng <strong>19:00</strong> tự mở lại 5 suất mới. Muốn tạm dừng phát hẳn hãy bấm nút <strong>Chương trình: TẮT</strong>.
+            </p>
+          </div>
+
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground">Tiêu đề hiển thị</label>
             <input
@@ -609,7 +730,7 @@ const AdminChristmasGifts = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
-              placeholder="Phát Acc Blox Fruits Miễn Phí Mỗi 2 Giờ"
+              placeholder="Phát Acc Blox Fruits Miễn Phí Mỗi Giờ"
             />
           </div>
 
@@ -636,7 +757,7 @@ const AdminChristmasGifts = () => {
 
           <div className="space-y-2">
             <label className="text-xs font-semibold text-foreground">
-              Thời gian hồi giữa 2 lần nhận (phút)
+              Thời gian hồi riêng của từng tài khoản (phút)
             </label>
             <input
               type="number"
@@ -667,7 +788,7 @@ const AdminChristmasGifts = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-foreground">
-                Giới hạn lượt / nick (0 = không giới hạn)
+                Tổng lượt tối đa / nick (0 = không GH)
               </label>
               <input
                 type="number"
