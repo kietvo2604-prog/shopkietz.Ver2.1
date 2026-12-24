@@ -1011,7 +1011,7 @@ const Index = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {giftHourlyLimitActive && (
+                        {giftEventState === "ACTIVE" && giftHourlyLimitActive && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-400/20 px-3 py-1 text-[11px] font-extrabold uppercase text-amber-100">
                             <Layers className="h-3.5 w-3.5" />
                             <span>
