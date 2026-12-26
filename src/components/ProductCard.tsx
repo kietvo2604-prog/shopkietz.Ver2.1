@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useStorePrefs } from "@/contexts/StorePrefsContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -41,6 +42,7 @@ const ProductCard = ({
 }: ProductCardProps) => {
   const { user } = useAuth();
   const { t } = useStorePrefs();
+  const { layout } = useTheme();
   const { toast } = useToast();
   const [buying, setBuying] = useState(false);
   const [showAccDialog, setShowAccDialog] = useState(false);
@@ -51,8 +53,10 @@ const ProductCard = ({
   const [showConfirm, setShowConfirm] = useState(false);
   const [showBoost, setShowBoost] = useState(false);
   const [showInsufficientBalance, setShowInsufficientBalance] = useState(false);
+
   const isBoost = product_type === "boost";
   const isPreOrderAccount = !isBoost && account_availability === "pre_order";
+  const cardStyle = layout?.card_style || "compact-dark";
 
   const tags = description
     .split("\n")
@@ -158,8 +162,143 @@ const ProductCard = ({
     setShowAccDialog(true);
   };
 
-  return (
-    <>
+  const renderCard = () => {
+    // 1. Giao diện Bears Dark (tối giản, mua 1 chạm)
+    if (cardStyle === "compact-dark") {
+      return (
+        <div
+          className="group tm-card flex min-h-[168px] flex-col p-4 transition-all duration-200 hover:-translate-y-0.5"
+          style={{
+            backgroundColor: "var(--tm-card)",
+            borderColor: isBoost ? "var(--tm-accent)" : "var(--tm-border)",
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="line-clamp-2 text-sm font-bold leading-snug" style={{ color: "var(--tm-text)" }}>
+              {t(name)}
+            </h3>
+            <span
+              className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold"
+              style={{
+                backgroundColor: !isBoost && stock <= 0 ? "rgba(239,68,68,0.18)" : "rgba(56,189,248,0.14)",
+                color: !isBoost && stock <= 0 ? "#f87171" : "var(--tm-primary)",
+              }}
+            >
+              {isBoost ? t("Cày thuê", "Boost") : stock > 0 ? `${t("Còn", "Stock")} ${stock.toLocaleString("vi-VN")}` : t("Hết", "Out")}
+            </span>
+          </div>
+
+          {tags.length > 0 && (
+            <p className="mt-1.5 line-clamp-1 text-xs" style={{ color: "var(--tm-text-muted)" }}>
+              {t(tags[0])}
+            </p>
+          )}
+
+          {!isBoost && stock > 0 && isPreOrderAccount && (
+            <span className="mt-2 inline-flex w-fit items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
+              {t("Đợi giao", "Pre-order")}
+            </span>
+          )}
+
+          <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3" style={{ borderColor: "var(--tm-border)" }}>
+            <div className="min-w-0">
+              <p className="truncate font-mono text-base font-extrabold tabular-nums" style={{ color: "var(--tm-primary)" }}>
+                {user ? price : t("Đăng nhập", "Sign In")}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {id && (
+                <Link
+                  to={`/san-pham/${id}`}
+                  title={t("Chi tiết", "Details")}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:opacity-90"
+                  style={{ borderColor: "var(--tm-border)", color: "var(--tm-text-muted)" }}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                </Link>
+              )}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => (isBoost ? setShowBoost(true) : setShowConfirm(true))}
+                  disabled={buying || (!isBoost && stock <= 0)}
+                  className="tm-btn-primary inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold disabled:opacity-50"
+                >
+                  {buying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingCart className="h-3.5 w-3.5" />}
+                  {buying ? "..." : !isBoost && stock <= 0 ? t("Hết", "Sold Out") : isBoost ? t("Đặt", "Order") : isPreOrderAccount ? t("Đặt trước", "Pre-Order") : t("Mua", "Buy")}
+                </button>
+              ) : (
+                <Link to="/dang-nhap" className="tm-btn-primary inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-bold">
+                  {t("Đăng nhập", "Sign In")}
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 2. Giao diện Neon Roblox (bo góc lớn + glow nhẹ khi hover)
+    if (cardStyle === "neon-glow") {
+      return (
+        <div
+          className="group flex min-h-48 flex-col rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_0_24px_rgba(0,245,160,0.22)]"
+          style={{
+            backgroundColor: "var(--tm-card)",
+            borderColor: "var(--tm-border)",
+          }}
+        >
+          <div className="flex flex-col gap-2.5">
+            <h3 className="line-clamp-2 text-sm font-extrabold leading-relaxed" style={{ color: "var(--tm-text)" }}>
+              {t(name)}
+            </h3>
+            <div className="flex flex-wrap gap-1.5">
+              <span
+                className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                style={{
+                  backgroundColor: "rgba(168,85,247,0.2)",
+                  color: "#e9d5ff",
+                  border: "1px solid rgba(168,85,247,0.45)",
+                }}
+              >
+                {isBoost ? t("Cày thuê", "Boost") : `${t("Kho:", "Stock:")} ${stock.toLocaleString("vi-VN")}`}
+              </span>
+            </div>
+            <p className="font-mono text-lg font-black" style={{ color: "var(--tm-primary)" }}>
+              {user ? price : t("Đăng nhập", "Sign In")}
+            </p>
+            {tags.length > 0 && (
+              <p className="line-clamp-1 text-xs" style={{ color: "var(--tm-text-muted)" }}>&raquo; {t(tags[0])}</p>
+            )}
+          </div>
+          <div className="mt-auto grid grid-cols-2 gap-2 pt-3">
+            {id ? (
+              <Link to={`/san-pham/${id}`} className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors hover:opacity-90" style={{ borderColor: "var(--tm-border)", color: "var(--tm-text)" }}>
+                <Eye className="w-3.5 h-3.5" /> {t("Chi tiết", "Details")}
+              </Link>
+            ) : <span />}
+            {user ? (
+              <button
+                type="button"
+                onClick={() => (isBoost ? setShowBoost(true) : setShowConfirm(true))}
+                disabled={buying || (!isBoost && stock <= 0)}
+                className="tm-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-extrabold disabled:opacity-50"
+              >
+                {buying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
+                {buying ? "..." : !isBoost && stock <= 0 ? t("Hết", "Sold Out") : isBoost ? t("Đặt cày", "Order") : t("Mua ngay", "Buy Now")}
+              </button>
+            ) : (
+              <Link to="/dang-nhap" className="tm-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-extrabold">
+                {t("Đăng nhập", "Sign In")}
+              </Link>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. Giao diện ShopKietZ Classic (giữ nguyên bố cục gốc)
+    return (
       <div className={`group flex min-h-48 flex-col rounded-lg border bg-card p-4 transition-shadow hover:shadow-md ${isBoost ? "border-accent/50" : "border-border"}`}>
         <div className="flex flex-col gap-2.5">
           <h3 className="line-clamp-2 text-sm font-bold leading-relaxed text-foreground transition-colors group-hover:text-primary">
@@ -217,6 +356,12 @@ const ProductCard = ({
           )}
         </div>
       </div>
+    );
+  };
+
+  return (
+    <>
+      {renderCard()}
 
       <PurchaseConfirmDialog
         open={showConfirm}
