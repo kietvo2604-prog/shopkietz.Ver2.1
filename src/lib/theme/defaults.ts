@@ -1,4 +1,4 @@
-src/lib/theme/defaults.tsexport type ThemeLayoutConfig = {
+export type ThemeLayoutConfig = {
   header_style: "clean-sticky" | "classic-full" | "neon-floating";
   card_style: "compact-dark" | "bordered-classic" | "neon-glow";
   grid_cols_desktop: 3 | 4 | 5;
