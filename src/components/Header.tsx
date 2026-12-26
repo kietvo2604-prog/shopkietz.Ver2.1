@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useStorePrefs } from "@/contexts/StorePrefsContext";
 import { supabase } from "@/integrations/supabase/client";
 import { TopRightControls } from "./TopRightControls";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const DEFAULT_AVATAR_URL = "https://www.shopkietz.store/images/default-avatar.png";
 
