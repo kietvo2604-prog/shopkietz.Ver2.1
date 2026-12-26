@@ -2,7 +2,27 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { Users, CreditCard, Package, LayoutDashboard, LogOut, ChevronLeft, Gamepad2, ShoppingBag, FolderOpen, Tag, UserPlus, FileText, Rocket, Server, Coins, Menu, X, Gift } from "lucide-react";
+import {
+  Users,
+  CreditCard,
+  Package,
+  LayoutDashboard,
+  LogOut,
+  ChevronLeft,
+  Gamepad2,
+  ShoppingBag,
+  FolderOpen,
+  Tag,
+  UserPlus,
+  FileText,
+  Rocket,
+  Server,
+  Coins,
+  Menu,
+  X,
+  Gift,
+  Palette,
+} from "lucide-react";
 import AdminUsers from "@/components/admin/AdminUsers";
 import AdminTopups from "@/components/admin/AdminTopups";
 import AdminProducts from "@/components/admin/AdminProducts";
@@ -16,8 +36,40 @@ import AdminBoostOrders from "@/components/admin/AdminBoostOrders";
 import AdminCardApiSettings from "@/components/admin/AdminCardApiSettings";
 import AdminRobuxOrders from "@/components/admin/AdminRobuxOrders";
 import AdminChristmasGifts from "@/components/admin/AdminChristmasGifts";
+import AdminThemeManager from "@/components/admin/AdminThemeManager";
 
-type Tab = "overview" | "users" | "topups" | "products" | "orders" | "categories" | "discounts" | "ctv" | "shop_settings" | "boost_orders" | "card_api" | "robux_orders" | "christmas_gifts";
+type Tab =
+  | "overview"
+  | "users"
+  | "topups"
+  | "products"
+  | "orders"
+  | "categories"
+  | "discounts"
+  | "ctv"
+  | "shop_settings"
+  | "boost_orders"
+  | "card_api"
+  | "robux_orders"
+  | "christmas_gifts"
+  | "themes";
+
+const VALID_TABS: Tab[] = [
+  "overview",
+  "users",
+  "topups",
+  "products",
+  "orders",
+  "categories",
+  "discounts",
+  "ctv",
+  "shop_settings",
+  "boost_orders",
+  "card_api",
+  "robux_orders",
+  "christmas_gifts",
+  "themes",
+];
 
 const Admin = () => {
   const { user, signOut, loading } = useAuth();
@@ -26,7 +78,7 @@ const Admin = () => {
   const [checking, setChecking] = useState(true);
   const [tab, setTab] = useState<Tab>(() => {
     const saved = localStorage.getItem("admin_tab");
-    return (saved && ["overview","users","topups","products","orders","categories","discounts","ctv","shop_settings","boost_orders","card_api","robux_orders","christmas_gifts"].includes(saved)) ? saved as Tab : "overview";
+    return saved && VALID_TABS.includes(saved as Tab) ? (saved as Tab) : "overview";
   });
 
   useEffect(() => {
@@ -36,8 +88,15 @@ const Admin = () => {
 
   useEffect(() => {
     if (loading) return;
-    if (!user) { navigate("/dang-nhap"); return; }
-    supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin")
+    if (!user) {
+      navigate("/dang-nhap");
+      return;
+    }
+    supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
       .then(({ data }) => {
         if (data && data.length > 0) setIsAdmin(true);
         else navigate("/");
@@ -46,9 +105,11 @@ const Admin = () => {
   }, [user, loading, navigate]);
 
   if (loading || checking) {
-    return (<div className="min-h-screen bg-background flex items-center justify-center">
-      <div className="text-primary font-display text-xl animate-pulse-neon">Đang tải...</div>
-    </div>);
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-primary font-display text-xl animate-pulse-neon">Đang tải...</div>
+      </div>
+    );
   }
   if (!isAdmin) return null;
 
@@ -65,6 +126,7 @@ const Admin = () => {
     { id: "christmas_gifts" as Tab, name: "Quà Giáng Sinh", icon: Gift },
     { id: "discounts" as Tab, name: "Mã giảm giá", icon: Tag },
     { id: "ctv" as Tab, name: "Cấp Quyền CTV", icon: UserPlus },
+    { id: "themes" as Tab, name: "Giao diện", icon: Palette },
     { id: "shop_settings" as Tab, name: "Mô tả Shop", icon: FileText },
   ];
 
@@ -100,11 +162,17 @@ const Admin = () => {
         </div>
         <nav aria-label="Danh mục quản trị" className="grid max-h-[50vh] grid-cols-2 gap-1 overflow-y-auto p-2 md:block md:max-h-none md:flex-1 md:space-y-1 md:overflow-y-auto">
           {tabs.map((t) => (
-            <button key={t.id} onClick={() => { setTab(t.id); if (window.innerWidth < 768) setSidebarOpen(false); }}
+            <button
+              key={t.id}
+              onClick={() => {
+                setTab(t.id);
+                if (window.innerWidth < 768) setSidebarOpen(false);
+              }}
               aria-current={tab === t.id ? "page" : undefined}
               className={`min-w-0 md:w-full flex items-center gap-2 md:gap-3 px-2.5 md:px-3 py-2.5 rounded-lg text-left text-xs md:text-sm font-medium transition-all ${
                 tab === t.id ? "gradient-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted"
-              }`}>
+              }`}
+            >
               <t.icon className="size-4 md:size-5 shrink-0" />
               <span className={sidebarOpen ? "truncate" : "truncate md:hidden"}>{t.name}</span>
             </button>
@@ -112,10 +180,12 @@ const Admin = () => {
         </nav>
         <div className="p-2 border-t border-border flex flex-col gap-1 md:block md:space-y-1">
           <a href="/" className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold gradient-primary text-primary-foreground hover:opacity-90 transition-all">
-            <ChevronLeft className="w-5 h-5 shrink-0" /><span className={sidebarOpen ? "inline" : "hidden md:hidden"}>Về trang chủ Shop</span>
+            <ChevronLeft className="w-5 h-5 shrink-0" />
+            <span className={sidebarOpen ? "inline" : "hidden md:hidden"}>Về trang chủ Shop</span>
           </a>
           <button onClick={signOut} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-destructive hover:bg-muted transition-all">
-            <LogOut className="w-5 h-5 shrink-0" /><span className={sidebarOpen ? "inline" : "hidden md:hidden"}>Đăng xuất</span>
+            <LogOut className="w-5 h-5 shrink-0" />
+            <span className={sidebarOpen ? "inline" : "hidden md:hidden"}>Đăng xuất</span>
           </button>
         </div>
       </aside>
@@ -133,6 +203,7 @@ const Admin = () => {
           {tab === "christmas_gifts" && <AdminChristmasGifts />}
           {tab === "discounts" && <AdminDiscountCodes />}
           {tab === "ctv" && <AdminCTV />}
+          {tab === "themes" && <AdminThemeManager />}
           {tab === "shop_settings" && <AdminShopSettings />}
         </div>
       </main>
