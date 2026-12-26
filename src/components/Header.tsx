@@ -1,4 +1,26 @@
-import { Search, ShoppingCart, Heart, MessageCircle, ChevronDown, LogOut, User, Shield, Package, CreditCard, Newspaper, Home, Phone, Mail, LayoutGrid, Menu, X, FileText, Gamepad2, Gift, History } from "lucide-react";
+import {
+  Search,
+  ShoppingCart,
+  Heart,
+  MessageCircle,
+  ChevronDown,
+  LogOut,
+  User,
+  Shield,
+  Package,
+  CreditCard,
+  Newspaper,
+  Home,
+  Phone,
+  Mail,
+  LayoutGrid,
+  Menu,
+  X,
+  FileText,
+  Gamepad2,
+  Gift,
+  History,
+} from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,7 +31,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 
 const DEFAULT_AVATAR_URL = "https://www.shopkietz.store/images/default-avatar.png";
 
-type Category = { id: string; name: string; slug: string; image_url: string | null; };
+type Category = { id: string; name: string; slug: string; image_url: string | null };
 
 const SantaHat = ({ className = "" }: { className?: string }) => (
   <svg
@@ -41,7 +63,10 @@ const Header = () => {
   const { user, signOut } = useAuth();
   const { formatPrice, t } = useStorePrefs();
   const { layout } = useTheme();
-  const isCleanHeader = layout?.header_style === "clean-sticky";
+  const headerStyle = layout?.header_style || "clean-sticky";
+  const isCleanHeader = headerStyle === "clean-sticky";
+  const isNeonHeader = headerStyle === "neon-floating";
+
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
@@ -73,17 +98,21 @@ const Header = () => {
   const productTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearHoverTimer = (timer: React.MutableRefObject<ReturnType<typeof setTimeout> | null>) => {
-    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
   };
-  const delayClose = (timer: React.MutableRefObject<ReturnType<typeof setTimeout> | null>, setter: (v: boolean) => void) => {
+  const delayClose = (
+    timer: React.MutableRefObject<ReturnType<typeof setTimeout> | null>,
+    setter: (v: boolean) => void
+  ) => {
     clearHoverTimer(timer);
     timer.current = setTimeout(() => setter(false), 180);
   };
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 36);
-    };
+    const handleScroll = () => setIsScrolled(window.scrollY > 36);
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
@@ -91,16 +120,24 @@ const Header = () => {
 
   useEffect(() => {
     setIsTouch(window.matchMedia("(pointer: coarse)").matches || "ontouchstart" in window);
-    supabase.from("shop_settings").select("key,value").in("key", ["shop_logo_url", "shop_hotline", "shop_email"]).then(({ data }) => {
-      data?.forEach((r) => {
-        if (r.key === "shop_logo_url" && r.value) setLogoUrl(r.value);
-        if (r.key === "shop_hotline" && r.value) setHotline(r.value);
-        if (r.key === "shop_email" && r.value) setEmail(r.value);
+    supabase
+      .from("shop_settings")
+      .select("key,value")
+      .in("key", ["shop_logo_url", "shop_hotline", "shop_email"])
+      .then(({ data }) => {
+        data?.forEach((r) => {
+          if (r.key === "shop_logo_url" && r.value) setLogoUrl(r.value);
+          if (r.key === "shop_hotline" && r.value) setHotline(r.value);
+          if (r.key === "shop_email" && r.value) setEmail(r.value);
+        });
       });
-    });
-    supabase.from("categories").select("id,name,slug,image_url").order("sort_order").then(({ data }) => {
-      setCategories((data as Category[]) || []);
-    });
+    supabase
+      .from("categories")
+      .select("id,name,slug,image_url")
+      .order("sort_order")
+      .then(({ data }) => {
+        setCategories((data as Category[]) || []);
+      });
   }, []);
 
   useEffect(() => {
@@ -112,15 +149,25 @@ const Header = () => {
       setProfileDisplayName(null);
       return;
     }
-    supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").then(({ data }) => {
-      setIsAdmin(!!(data && data.length > 0));
-    });
-    supabase.from("profiles").select("balance, avatar_url, display_name").eq("user_id", user.id).single().then(({ data }) => {
-      setBalance(data?.balance ?? 0);
-      const resolvedAvatar = data?.avatar_url?.trim() || DEFAULT_AVATAR_URL;
-      setAvatarUrl(resolvedAvatar);
-      setProfileDisplayName(data?.display_name || null);
-    });
+    supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
+      .then(({ data }) => {
+        setIsAdmin(!!(data && data.length > 0));
+      });
+    supabase
+      .from("profiles")
+      .select("balance, avatar_url, display_name")
+      .eq("user_id", user.id)
+      .single()
+      .then(({ data }) => {
+        setBalance(data?.balance ?? 0);
+        const resolvedAvatar = data?.avatar_url?.trim() || DEFAULT_AVATAR_URL;
+        setAvatarUrl(resolvedAvatar);
+        setProfileDisplayName(data?.display_name || null);
+      });
   }, [user]);
 
   useEffect(() => {
@@ -146,14 +193,19 @@ const Header = () => {
     setMobileOpen(false);
   };
 
-  const displayName = profileDisplayName || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "User";
-  const isTopupActive = ["/nap-tien", "/nap-the", "/nap-ngan-hang"].some(p => currentPath.startsWith(p));
+  const displayName =
+    profileDisplayName || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "User";
+  const isTopupActive = ["/nap-tien", "/nap-the", "/nap-ngan-hang"].some((p) =>
+    currentPath.startsWith(p)
+  );
 
   const NavPill = ({ icon: Icon, label, path, badge, active, onClick }: any) => (
     <button
       onClick={onClick || (() => navigate(path))}
       className={`xmas-nav-item flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
-        active ? "xmas-nav-item-active bg-primary/10 text-primary" : "text-foreground/80 hover:bg-primary/5 hover:text-primary"
+        active
+          ? "xmas-nav-item-active bg-primary/10 text-primary"
+          : "text-foreground/80 hover:bg-primary/5 hover:text-primary"
       }`}
     >
       <Icon className="w-4 h-4" />
@@ -165,6 +217,104 @@ const Header = () => {
       )}
     </button>
   );
+
+  const renderUserMenu = () =>
+    user ? (
+      <div
+        className="relative"
+        ref={userMenuRef}
+        onMouseEnter={
+          isTouch
+            ? undefined
+            : () => {
+                clearHoverTimer(userMenuTimer);
+                setUserMenuOpen(true);
+              }
+        }
+        onMouseLeave={isTouch ? undefined : () => delayClose(userMenuTimer, setUserMenuOpen)}
+      >
+        <button
+          onClick={() => setUserMenuOpen(!userMenuOpen)}
+          className="xmas-user-btn flex items-center gap-2.5 pl-1.5 pr-3 h-10 rounded-full border border-border bg-card hover:bg-muted transition-colors"
+        >
+          {!avatarFailed && avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={displayName}
+              className="w-7 h-7 rounded-full object-cover shrink-0"
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <div className="xmas-accent-btn w-7 h-7 rounded-full brand-gradient flex items-center justify-center text-white text-xs font-bold shrink-0">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+          )}
+          <div className="flex flex-col items-start leading-tight">
+            <span className="xmas-user-name text-[11px] font-bold text-foreground max-w-[100px] truncate uppercase">
+              {displayName}
+            </span>
+            <span
+              className="xmas-user-balance text-[11px] font-bold"
+              style={isCleanHeader ? { color: "var(--tm-primary)" } : undefined}
+            >
+              {formatPrice(balance ?? 0)}
+            </span>
+          </div>
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${
+              userMenuOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+        {userMenuOpen && (
+          <div className="absolute top-full right-0 pt-2 z-50">
+            <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-1 min-w-[220px] animate-fade-in">
+              <div className="px-4 py-2.5 border-b border-border">
+                <p className="text-sm font-semibold text-foreground">{displayName}</p>
+                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+              </div>
+              <a href="/trang-ca-nhan" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted">
+                <User className="w-4 h-4" /> {t("Trang cá nhân", "Profile")}
+              </a>
+              <a href="/lich-su-mua" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted">
+                <ShoppingCart className="w-4 h-4" /> {t("Đơn hàng của tôi", "My Orders")}
+              </a>
+              <a href="/gioi-thieu" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted">
+                <Gift className="w-4 h-4 text-primary" /> {t("Giới thiệu (8% nạp)", "Referrals (8% top-up)")}
+              </a>
+              {isAdmin && (
+                <a href="/admin" className="flex items-center gap-2 px-4 py-2.5 text-sm text-primary hover:bg-muted">
+                  <Shield className="w-4 h-4" /> Admin Panel
+                </a>
+              )}
+              <div className="border-t border-border mt-1">
+                <button
+                  onClick={() => {
+                    signOut();
+                    setUserMenuOpen(false);
+                  }}
+                  className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-destructive hover:bg-muted"
+                >
+                  <LogOut className="w-4 h-4" /> {t("Đăng xuất", "Sign Out")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    ) : (
+      <a
+        href="/dang-nhap"
+        className={
+          isCleanHeader
+            ? "tm-btn-primary flex items-center gap-2 px-4 h-10 rounded-xl font-bold text-xs hover:opacity-90"
+            : "xmas-accent-btn flex items-center gap-2 px-4 h-11 brand-gradient rounded-xl font-semibold text-sm text-white hover:opacity-90 shadow-md"
+        }
+      >
+        <User className="w-4 h-4" />
+        <span>{t("Đăng nhập", "Sign In")}</span>
+      </a>
+    );
 
   return (
     <>
@@ -178,9 +328,7 @@ const Header = () => {
           border-bottom: 1px solid rgba(253, 224, 71, 0.45) !important;
           box-shadow: inset 0 -1px 12px rgba(253, 224, 71, 0.14);
         }
-        html.xmas-night .xmas-topbar a:hover {
-          color: #fef08a !important;
-        }
+        html.xmas-night .xmas-topbar a:hover { color: #fef08a !important; }
         html.xmas-night .xmas-header-row {
           background: linear-gradient(180deg, rgba(13, 29, 61, 0.98) 0%, rgba(10, 22, 48, 0.98) 100%) !important;
           border-color: rgba(148, 163, 184, 0.22) !important;
@@ -194,139 +342,87 @@ const Header = () => {
           color: #f8fafc !important;
           border: 1px solid rgba(148, 163, 184, 0.28) !important;
         }
-        html.xmas-night .xmas-search-input::placeholder {
-          color: rgba(203, 213, 225, 0.72) !important;
-        }
-        html.xmas-night .xmas-search-input:focus {
-          border-color: rgba(253, 224, 71, 0.68) !important;
-          box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.18) !important;
-        }
+        html.xmas-night .xmas-search-input::placeholder { color: rgba(203, 213, 225, 0.72) !important; }
         html.xmas-night .xmas-accent-btn {
           background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
           color: #ffffff !important;
-          box-shadow: 0 4px 12px rgba(220, 38, 38, 0.35), inset 0 0 0 1px rgba(253, 224, 71, 0.35) !important;
         }
         html.xmas-night .xmas-icon-btn {
           background: rgba(20, 39, 77, 0.92) !important;
           border-color: rgba(148, 163, 184, 0.3) !important;
           color: #e2e8f0 !important;
         }
-        html.xmas-night .xmas-icon-btn svg {
-          color: #e2e8f0 !important;
-        }
-        html.xmas-night .xmas-icon-btn:hover {
-          background: rgba(30, 56, 108, 0.96) !important;
-          border-color: rgba(253, 224, 71, 0.5) !important;
-        }
+        html.xmas-night .xmas-icon-btn svg { color: #e2e8f0 !important; }
         html.xmas-night .xmas-user-btn {
           background: rgba(20, 39, 77, 0.92) !important;
           border-color: rgba(253, 224, 71, 0.38) !important;
         }
-        html.xmas-night .xmas-user-btn:hover {
-          background: rgba(30, 56, 108, 0.96) !important;
-        }
-        html.xmas-night .xmas-user-name {
-          color: #f8fafc !important;
-        }
-        html.xmas-night .xmas-user-balance {
-          color: #fde047 !important;
-        }
-        html.xmas-night .xmas-nav-item {
-          color: #e2e8f0 !important;
-        }
-        html.xmas-night .xmas-nav-item:hover {
-          background: rgba(255, 255, 255, 0.1) !important;
-          color: #fde047 !important;
-        }
+        html.xmas-night .xmas-user-name { color: #f8fafc !important; }
+        html.xmas-night .xmas-user-balance { color: #fde047 !important; }
+        html.xmas-night .xmas-nav-item { color: #e2e8f0 !important; }
+        html.xmas-night .xmas-nav-item:hover { background: rgba(255, 255, 255, 0.1) !important; color: #fde047 !important; }
         html.xmas-night .xmas-nav-item-active {
           background: linear-gradient(135deg, rgba(220, 38, 38, 0.34), rgba(185, 28, 28, 0.42)) !important;
-          color: #fde047 !important;
-          box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.38);
-        }
-        html.xmas-night .xmas-contact-label {
-          color: #94a3b8 !important;
-        }
-        html.xmas-night .xmas-contact-value {
-          color: #f8fafc !important;
-        }
-        html.xmas-night .xmas-logo-text {
           color: #fde047 !important;
         }
         html.xmas-night .xmas-dropdown {
           background: #0f2042 !important;
           border-color: rgba(148, 163, 184, 0.28) !important;
           color: #f1f5f9 !important;
-          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56) !important;
-        }
-        html.xmas-night .xmas-dropdown .border-border {
-          border-color: rgba(148, 163, 184, 0.2) !important;
-        }
-        html.xmas-night .xmas-dropdown .text-foreground {
-          color: #f1f5f9 !important;
-        }
-        html.xmas-night .xmas-dropdown .text-muted-foreground {
-          color: #cbd5e1 !important;
-        }
-        html.xmas-night .xmas-dropdown .text-primary {
-          color: #fde047 !important;
-        }
-        html.xmas-night .xmas-dropdown .text-destructive {
-          color: #f87171 !important;
-        }
-        html.xmas-night .xmas-dropdown .xmas-cat-fallback {
-          background: rgba(253, 224, 71, 0.14) !important;
-        }
-        html.xmas-night .xmas-dropdown a:hover,
-        html.xmas-night .xmas-dropdown button:hover {
-          background: rgba(255, 255, 255, 0.08) !important;
         }
         html.xmas-night .xmas-mobile-drawer,
         html.xmas-night .xmas-mobile-drawer .bg-card {
           background: #0d1b38 !important;
           color: #f1f5f9 !important;
         }
-        html.xmas-night .xmas-mobile-drawer .border-border {
-          border-color: rgba(148, 163, 184, 0.22) !important;
-        }
-        html.xmas-night .xmas-mobile-drawer .text-foreground {
-          color: #f1f5f9 !important;
-        }
-        html.xmas-night .xmas-mobile-drawer .text-muted-foreground {
-          color: #94a3b8 !important;
-        }
-        html.xmas-night .xmas-mobile-drawer .text-primary {
-          color: #fde047 !important;
-        }
-        html.xmas-night .xmas-mobile-drawer .text-destructive {
-          color: #f87171 !important;
-        }
-        html.xmas-night .xmas-mobile-drawer button.bg-background {
-          background: rgba(20, 39, 77, 0.9) !important;
-          color: #f8fafc !important;
-        }
-        html.xmas-night .xmas-mobile-drawer button:hover:not(.xmas-accent-btn),
-        html.xmas-night .xmas-mobile-drawer a:hover:not(.xmas-accent-btn) {
-          background: rgba(255, 255, 255, 0.08) !important;
-        }
       `}</style>
 
-      <header className="xmas-header sticky top-0 z-50 bg-background shadow-sm transition-all duration-200">
-        {/* Top bar (tự chuyển đỏ Noel khi bật Đêm Noel + chừa khoảng trống trên cho dây đèn nháy) */}
-        <div className="xmas-topbar brand-gradient text-white transition-colors duration-300">
-          <div className={`container mx-auto px-3 sm:px-4 flex items-center justify-between transition-all duration-200 ${isScrolled ? "min-h-[50px] md:min-h-[56px] pt-3.5 pb-1" : "min-h-[56px] md:min-h-[62px] pt-4 pb-1.5"}`}>
-            <nav className="hidden sm:flex items-center gap-1 sm:gap-2 text-sm font-medium">
-              <a href="/quy-dinh-nap-the" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">{t("Chính sách", "Policies")}</a>
-              <a href="/faq" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">FAQ</a>
-              <a href="/faq" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">{t("Liên Hệ", "Contact")}</a>
-            </nav>
-            <div className="flex items-center justify-end w-full sm:w-auto">
-              <TopRightControls />
+      <header
+        data-header-style={headerStyle}
+        className={`xmas-header sticky top-0 z-50 transition-all duration-200 ${
+          isCleanHeader
+            ? "border-b backdrop-blur-md shadow-none"
+            : isNeonHeader
+            ? "border-b backdrop-blur-md shadow-[0_0_24px_rgba(0,245,160,0.18)]"
+            : "bg-background shadow-sm"
+        }`}
+        style={
+          isCleanHeader || isNeonHeader
+            ? {
+                backgroundColor: "color-mix(in srgb, var(--tm-bg) 92%, transparent)",
+                borderColor: "var(--tm-border)",
+              }
+            : undefined
+        }
+      >
+        {/* Topbar chỉ hiện ở ShopKietZ Classic */}
+        {!isCleanHeader && !isNeonHeader && (
+          <div className="xmas-topbar brand-gradient text-white transition-colors duration-300">
+            <div
+              className={`container mx-auto px-3 sm:px-4 flex items-center justify-between transition-all duration-200 ${
+                isScrolled ? "min-h-[50px] md:min-h-[56px] pt-3.5 pb-1" : "min-h-[56px] md:min-h-[62px] pt-4 pb-1.5"
+              }`}
+            >
+              <nav className="hidden sm:flex items-center gap-1 sm:gap-2 text-sm font-medium">
+                <a href="/quy-dinh-nap-the" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">
+                  {t("Chính sách", "Policies")}
+                </a>
+                <a href="/faq" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">
+                  FAQ
+                </a>
+                <a href="/faq" className="px-3 py-1.5 hover:bg-white/15 rounded-md transition-colors">
+                  {t("Liên Hệ", "Contact")}
+                </a>
+              </nav>
+              <div className="flex items-center justify-end w-full sm:w-auto">
+                <TopRightControls />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Mobile header: 3 gạch trái - Logo giữa - Tìm kiếm phải */}
-        <div className="xmas-header-row md:hidden bg-background border-b border-border/60 transition-colors duration-300">
+        {/* Mobile header */}
+        <div className="xmas-header-row md:hidden border-b border-border/60 transition-colors duration-300">
           <div className={`px-3 flex items-center justify-between transition-all duration-200 ${isScrolled ? "h-12" : "h-14"}`}>
             <button
               type="button"
@@ -338,16 +434,19 @@ const Header = () => {
             </button>
 
             <a href="/" className="relative flex items-center justify-center shrink-0">
-              <SantaHat className="absolute -top-2.5 -left-2.5 z-10 h-6 w-8 -rotate-[16deg]" />
+              {!isCleanHeader && <SantaHat className="absolute -top-2.5 -left-2.5 z-10 h-6 w-8 -rotate-[16deg]" />}
               {logoUrl ? (
                 <img
                   src={logoUrl}
                   alt="ShopKietZ"
-                  className={`rounded-xl object-cover transition-all duration-200 ${isScrolled ? "h-8 w-8" : "h-10 w-10"}`}
+                  className={`rounded-xl object-cover transition-all duration-200 ${isScrolled ? "h-8 w-8" : "h-9 w-9"}`}
                   onError={() => setLogoUrl(null)}
                 />
               ) : (
-                <span className="xmas-logo-text font-display text-lg font-extrabold tracking-wide text-primary">
+                <span
+                  className="xmas-logo-text font-display text-lg font-extrabold tracking-wide"
+                  style={{ color: isCleanHeader ? "var(--tm-primary)" : undefined }}
+                >
                   ShopKietZ
                 </span>
               )}
@@ -386,218 +485,336 @@ const Header = () => {
           )}
         </div>
 
-        {/* Desktop middle row */}
-        <div className="xmas-header-row hidden md:block bg-background border-b border-border/50 transition-colors duration-300">
-          <div className="container mx-auto px-4 py-4 flex items-center gap-4">
-            <a href="/" className="relative shrink-0 inline-block">
-              <SantaHat className="absolute -top-3.5 -left-2.5 z-10 h-9 w-11 -rotate-[16deg]" />
+        {/* Desktop: 1 tầng gọn (Bears Dark & Neon Roblox) */}
+        {isCleanHeader || isNeonHeader ? (
+          <div className="hidden md:flex container mx-auto px-4 h-16 items-center gap-4">
+            <a href="/" className="flex items-center gap-2.5 shrink-0">
               {logoUrl ? (
                 <img
                   src={logoUrl}
-                  alt="Logo"
-                  className="h-16 w-16 rounded-xl object-cover shadow-md"
+                  alt="ShopKietZ"
+                  className="h-9 w-9 rounded-xl object-cover border"
+                  style={{ borderColor: "var(--tm-border)" }}
                   onError={() => setLogoUrl(null)}
                 />
               ) : (
-                <div className="xmas-accent-btn h-16 w-16 rounded-xl brand-gradient flex items-center justify-center text-white font-display text-xl shadow-md">SK</div>
+                <div
+                  className="h-9 w-9 rounded-xl flex items-center justify-center font-display text-sm font-black"
+                  style={{ backgroundColor: "var(--tm-primary)", color: "#04101f" }}
+                >
+                  SK
+                </div>
               )}
+              <span className="font-display text-base font-extrabold tracking-tight" style={{ color: "var(--tm-text)" }}>
+                ShopKietZ
+              </span>
             </a>
 
-            <form onSubmit={handleSearch} className="flex-1">
+            <nav className="flex items-center gap-1 text-xs font-semibold">
+              <button
+                onClick={() => navigate("/")}
+                className="px-3 py-2 rounded-lg transition-colors hover:bg-white/5"
+                style={{ color: currentPath === "/" ? "var(--tm-primary)" : "var(--tm-text)" }}
+              >
+                {t("Trang chủ", "Home")}
+              </button>
+              <button
+                onClick={() => navigate("/nap-ngan-hang")}
+                className="px-3 py-2 rounded-lg transition-colors hover:bg-white/5"
+                style={{ color: isTopupActive ? "var(--tm-primary)" : "var(--tm-text)" }}
+              >
+                {t("Nạp tiền", "Top Up")}
+              </button>
+              <button
+                onClick={() => navigate("/lich-su-mua")}
+                className="px-3 py-2 rounded-lg transition-colors hover:bg-white/5"
+                style={{ color: currentPath.startsWith("/lich-su") ? "var(--tm-primary)" : "var(--tm-text)" }}
+              >
+                {t("Đơn hàng", "Orders")}
+              </button>
+              <button
+                onClick={() => navigate("/faq")}
+                className="px-3 py-2 rounded-lg transition-colors hover:bg-white/5"
+                style={{ color: currentPath === "/faq" ? "var(--tm-primary)" : "var(--tm-text)" }}
+              >
+                FAQ
+              </button>
+            </nav>
+
+            <form onSubmit={handleSearch} className="flex-1 max-w-sm ml-auto">
               <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: "var(--tm-text-muted)" }} />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t("Tìm kiếm sản phẩm...", "Search products...")}
-                  className="xmas-search-input w-full h-12 bg-muted/60 rounded-full pl-6 pr-14 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                  placeholder={t("Tìm acc, dịch vụ...", "Search...")}
+                  className="w-full h-9 rounded-lg border pl-9 pr-3 text-xs focus:outline-none"
+                  style={{
+                    backgroundColor: "var(--tm-card)",
+                    borderColor: "var(--tm-border)",
+                    color: "var(--tm-text)",
+                  }}
                 />
-                <button type="submit" aria-label={t("Tìm kiếm", "Search")} className="xmas-accent-btn absolute right-1.5 top-1.5 h-9 w-9 rounded-full brand-gradient flex items-center justify-center hover:opacity-90">
-                  <Search className="w-4 h-4 text-white" />
-                </button>
               </div>
             </form>
 
-            <div className="flex items-center gap-2 ml-auto">
-              <button onClick={() => navigate("/lich-su-mua")} title={t("Đơn hàng", "Orders")} className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors">
-                <ShoppingCart className="w-5 h-5 text-foreground/70" />
-              </button>
-              <button onClick={() => navigate("/trang-ca-nhan")} title={t("Yêu thích", "Favorites")} className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors">
-                <Heart className="w-5 h-5 text-foreground/70" />
-              </button>
-              <a href="https://discord.gg/shopkietz" target="_blank" rel="noopener" title={t("Hỗ trợ", "Support")} className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors">
-                <MessageCircle className="w-5 h-5 text-foreground/70" />
-              </a>
-
-              {user ? (
-                <div className="relative" ref={userMenuRef} onMouseEnter={isTouch ? undefined : () => { clearHoverTimer(userMenuTimer); setUserMenuOpen(true); }} onMouseLeave={isTouch ? undefined : () => delayClose(userMenuTimer, setUserMenuOpen)}>
-                  <button onClick={() => setUserMenuOpen(!userMenuOpen)} className="xmas-user-btn flex items-center gap-2.5 pl-1.5 pr-3 h-11 rounded-full border border-border bg-card hover:bg-muted transition-colors">
-                    {!avatarFailed && avatarUrl ? (
-                      <img
-                        src={avatarUrl}
-                        alt={displayName}
-                        className="w-9 h-9 rounded-full object-cover shrink-0"
-                        onError={() => setAvatarFailed(true)}
-                      />
-                    ) : (
-                      <div className="xmas-accent-btn w-9 h-9 rounded-full brand-gradient flex items-center justify-center text-white text-sm font-bold shrink-0">
-                        {displayName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="flex flex-col items-start leading-tight">
-                      <span className="xmas-user-name text-xs font-bold text-foreground max-w-[110px] truncate uppercase">{displayName}</span>
-                      <span className="xmas-user-balance text-[11px] font-semibold text-yellow-500">{formatPrice(balance ?? 0)}</span>
-                    </div>
-                    <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground transition-transform ${userMenuOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {userMenuOpen && (
-                    <div className="absolute top-full right-0 pt-2 z-50">
-                      <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-1 min-w-[220px] animate-fade-in">
-                        <div className="px-4 py-2.5 border-b border-border">
-                          <p className="text-sm font-semibold text-foreground">{displayName}</p>
-                          <p className="text-xs text-muted-foreground truncate">{user.email}</p>
-                        </div>
-                        <a href="/trang-ca-nhan" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted"><User className="w-4 h-4" /> {t("Trang cá nhân", "Profile")}</a>
-                        <a href="/lich-su-mua" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted"><ShoppingCart className="w-4 h-4" /> {t("Đơn hàng của tôi", "My Orders")}</a>
-                        <a href="/gioi-thieu" className="flex items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-muted"><Gift className="w-4 h-4 text-primary" /> {t("Giới thiệu (8% nạp)", "Referrals (8% top-up)")}</a>
-                        {isAdmin && (
-                          <a href="/admin" className="flex items-center gap-2 px-4 py-2.5 text-sm text-primary hover:bg-muted"><Shield className="w-4 h-4" /> Admin Panel</a>
-                        )}
-                        <div className="border-t border-border mt-1">
-                          <button onClick={() => { signOut(); setUserMenuOpen(false); }} className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-destructive hover:bg-muted"><LogOut className="w-4 h-4" /> {t("Đăng xuất", "Sign Out")}</button>
-                        </div>
-                      </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {renderUserMenu()}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Desktop middle row (ShopKietZ Classic) */}
+            <div className="xmas-header-row hidden md:block bg-background border-b border-border/50 transition-colors duration-300">
+              <div className="container mx-auto px-4 py-4 flex items-center gap-4">
+                <a href="/" className="relative shrink-0 inline-block">
+                  <SantaHat className="absolute -top-3.5 -left-2.5 z-10 h-9 w-11 -rotate-[16deg]" />
+                  {logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt="Logo"
+                      className="h-16 w-16 rounded-xl object-cover shadow-md"
+                      onError={() => setLogoUrl(null)}
+                    />
+                  ) : (
+                    <div className="xmas-accent-btn h-16 w-16 rounded-xl brand-gradient flex items-center justify-center text-white font-display text-xl shadow-md">
+                      SK
                     </div>
                   )}
-                </div>
-              ) : (
-                <a href="/dang-nhap" className="xmas-accent-btn flex items-center gap-2 px-4 h-11 brand-gradient rounded-xl font-semibold text-sm text-white hover:opacity-90 shadow-md">
-                  <User className="w-4 h-4" /><span>{t("Đăng nhập", "Sign In")}</span>
                 </a>
-              )}
-            </div>
-          </div>
-        </div>
 
-        {/* Desktop bottom nav row */}
-        <div className="xmas-nav-row hidden md:block bg-background border-b border-border transition-colors duration-300">
-          <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
-            <nav className="flex items-center gap-1">
-              <NavPill icon={Home} label={t("Trang chủ", "Home")} path="/" active={currentPath === "/"} />
-              <div className="relative" ref={productRef} onMouseEnter={isTouch ? undefined : () => { clearHoverTimer(productTimer); setProductOpen(true); }} onMouseLeave={isTouch ? undefined : () => delayClose(productTimer, setProductOpen)}>
-                <button
-                  onClick={() => setProductOpen(!productOpen)}
-                  className={`xmas-nav-item flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${currentPath === "/" && new URLSearchParams(location.search).get("cat") === "all" ? "xmas-nav-item-active bg-primary/10 text-primary" : "text-foreground/80 hover:bg-primary/5 hover:text-primary"}`}
-                >
-                  <LayoutGrid className="w-4 h-4" /> {t("Sản phẩm", "Products")}
-                  <ChevronDown className={`w-3 h-3 transition-transform ${productOpen ? "rotate-180" : ""}`} />
-                </button>
-                {productOpen && (
-                  <div className="absolute top-full left-0 pt-2 z-50">
-                    <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-2 min-w-[260px] max-w-[320px] animate-fade-in">
-                      <div className="px-3 pb-2 border-b border-border mb-1">
-                        <span className="text-xs font-bold uppercase tracking-wider text-primary">{t("Danh mục sản phẩm", "Product Categories")}</span>
-                      </div>
-                      {categories.length === 0 ? (
-                        <div className="px-4 py-3 text-sm text-muted-foreground">{t("Chưa có danh mục nào.", "No categories available.")}</div>
-                      ) : (
-                        <div className="grid grid-cols-1 gap-0.5 max-h-[360px] overflow-y-auto">
-                          {categories.map((cat) => (
+                <form onSubmit={handleSearch} className="flex-1">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t("Tìm kiếm sản phẩm...", "Search products...")}
+                      className="xmas-search-input w-full h-12 bg-muted/60 rounded-full pl-6 pr-14 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                    />
+                    <button
+                      type="submit"
+                      aria-label={t("Tìm kiếm", "Search")}
+                      className="xmas-accent-btn absolute right-1.5 top-1.5 h-9 w-9 rounded-full brand-gradient flex items-center justify-center hover:opacity-90"
+                    >
+                      <Search className="w-4 h-4 text-white" />
+                    </button>
+                  </div>
+                </form>
+
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    onClick={() => navigate("/lich-su-mua")}
+                    title={t("Đơn hàng", "Orders")}
+                    className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors"
+                  >
+                    <ShoppingCart className="w-5 h-5 text-foreground/70" />
+                  </button>
+                  <button
+                    onClick={() => navigate("/trang-ca-nhan")}
+                    title={t("Yêu thích", "Favorites")}
+                    className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors"
+                  >
+                    <Heart className="w-5 h-5 text-foreground/70" />
+                  </button>
+                  <a
+                    href="https://discord.gg/shopkietz"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={t("Hỗ trợ", "Support")}
+                    className="xmas-icon-btn h-11 w-11 rounded-xl border border-border bg-card hover:bg-muted flex items-center justify-center transition-colors"
+                  >
+                    <MessageCircle className="w-5 h-5 text-foreground/70" />
+                  </a>
+                  {renderUserMenu()}
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop bottom nav row (ShopKietZ Classic) */}
+            <div className="xmas-nav-row hidden md:block bg-background border-b border-border transition-colors duration-300">
+              <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
+                <nav className="flex items-center gap-1">
+                  <NavPill icon={Home} label={t("Trang chủ", "Home")} path="/" active={currentPath === "/"} />
+                  <div
+                    className="relative"
+                    ref={productRef}
+                    onMouseEnter={
+                      isTouch
+                        ? undefined
+                        : () => {
+                            clearHoverTimer(productTimer);
+                            setProductOpen(true);
+                          }
+                    }
+                    onMouseLeave={isTouch ? undefined : () => delayClose(productTimer, setProductOpen)}
+                  >
+                    <button
+                      onClick={() => setProductOpen(!productOpen)}
+                      className={`xmas-nav-item flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                        currentPath === "/" && new URLSearchParams(location.search).get("cat") === "all"
+                          ? "xmas-nav-item-active bg-primary/10 text-primary"
+                          : "text-foreground/80 hover:bg-primary/5 hover:text-primary"
+                      }`}
+                    >
+                      <LayoutGrid className="w-4 h-4" /> {t("Sản phẩm", "Products")}
+                      <ChevronDown className={`w-3 h-3 transition-transform ${productOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {productOpen && (
+                      <div className="absolute top-full left-0 pt-2 z-50">
+                        <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-2 min-w-[260px] max-w-[320px] animate-fade-in">
+                          <div className="px-3 pb-2 border-b border-border mb-1">
+                            <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                              {t("Danh mục sản phẩm", "Product Categories")}
+                            </span>
+                          </div>
+                          {categories.length === 0 ? (
+                            <div className="px-4 py-3 text-sm text-muted-foreground">
+                              {t("Chưa có danh mục nào.", "No categories available.")}
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 gap-0.5 max-h-[360px] overflow-y-auto">
+                              {categories.map((cat) => (
+                                <button
+                                  key={cat.id}
+                                  onClick={() => {
+                                    navigate(`/danh-muc/${cat.slug}`);
+                                    setProductOpen(false);
+                                  }}
+                                  className="flex items-center gap-3 w-full px-3 py-2 text-sm text-foreground hover:bg-muted rounded-lg text-left"
+                                >
+                                  {cat.image_url ? (
+                                    <img
+                                      src={cat.image_url}
+                                      alt={cat.name}
+                                      className="w-7 h-7 object-contain rounded"
+                                      onError={(e) => {
+                                        e.currentTarget.style.display = "none";
+                                      }}
+                                    />
+                                  ) : (
+                                    <div className="xmas-cat-fallback w-7 h-7 rounded bg-primary/10 flex items-center justify-center">
+                                      <Gamepad2 className="w-4 h-4 text-primary" />
+                                    </div>
+                                  )}
+                                  <span className="font-medium truncate">{t(cat.name)}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="border-t border-border mt-1 pt-1">
                             <button
-                              key={cat.id}
-                              onClick={() => { navigate(`/danh-muc/${cat.slug}`); setProductOpen(false); }}
-                              className="flex items-center gap-3 w-full px-3 py-2 text-sm text-foreground hover:bg-muted rounded-lg text-left"
+                              onClick={() => {
+                                navigate("/");
+                                setProductOpen(false);
+                              }}
+                              className="flex items-center gap-2 w-full px-3 py-2 text-sm font-semibold text-primary hover:bg-muted rounded-lg"
                             >
-                              {cat.image_url ? (
-                                <img src={cat.image_url} alt={cat.name} className="w-7 h-7 object-contain rounded" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-                              ) : (
-                                <div className="xmas-cat-fallback w-7 h-7 rounded bg-primary/10 flex items-center justify-center"><Gamepad2 className="w-4 h-4 text-primary" /></div>
-                              )}
-                              <span className="font-medium truncate">{t(cat.name)}</span>
+                              <LayoutGrid className="w-4 h-4" /> {t("Xem tất cả sản phẩm", "View all products")}
                             </button>
-                          ))}
+                          </div>
                         </div>
-                      )}
-                      <div className="border-t border-border mt-1 pt-1">
-                        <button
-                          onClick={() => { navigate("/"); setProductOpen(false); }}
-                          className="flex items-center gap-2 w-full px-3 py-2 text-sm font-semibold text-primary hover:bg-muted rounded-lg"
-                        >
-                          <LayoutGrid className="w-4 h-4" /> {t("Xem tất cả sản phẩm", "View all products")}
-                        </button>
                       </div>
-                    </div>
+                    )}
                   </div>
-                )}
-              </div>
-              <div className="relative" ref={topupRef} onMouseEnter={isTouch ? undefined : () => { clearHoverTimer(topupTimer); setTopupOpen(true); }} onMouseLeave={isTouch ? undefined : () => delayClose(topupTimer, setTopupOpen)}>
-                <button
-                  onClick={() => setTopupOpen(!topupOpen)}
-                  className={`xmas-nav-item flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${isTopupActive ? "xmas-nav-item-active bg-primary/10 text-primary" : "text-foreground/80 hover:bg-primary/5 hover:text-primary"}`}
-                >
-                  <CreditCard className="w-4 h-4" /> {t("Nạp tiền", "Top Up")}
-                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-gradient-to-r from-orange-500 to-red-500 text-white leading-none">HOT</span>
-                  <ChevronDown className={`w-3 h-3 transition-transform ${topupOpen ? "rotate-180" : ""}`} />
-                </button>
-                {topupOpen && (
-                  <div className="absolute top-full left-0 pt-2 z-50">
-                    <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-1 min-w-[200px]">
-                      <button onClick={() => { navigate("/nap-ngan-hang"); setTopupOpen(false); }} className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-foreground hover:bg-muted">
-                        <CreditCard className="w-4 h-4 text-primary" /> {t("Ngân hàng", "Bank Transfer")}
-                      </button>
-                      <button onClick={() => { navigate("/nap-the"); setTopupOpen(false); }} className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-foreground hover:bg-muted">
-                        <CreditCard className="w-4 h-4 text-primary" /> {t("Thẻ cào", "Scratch Card")}
-                      </button>
-                    </div>
+                  <div
+                    className="relative"
+                    ref={topupRef}
+                    onMouseEnter={
+                      isTouch
+                        ? undefined
+                        : () => {
+                            clearHoverTimer(topupTimer);
+                            setTopupOpen(true);
+                          }
+                    }
+                    onMouseLeave={isTouch ? undefined : () => delayClose(topupTimer, setTopupOpen)}
+                  >
+                    <button
+                      onClick={() => setTopupOpen(!topupOpen)}
+                      className={`xmas-nav-item flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                        isTopupActive
+                          ? "xmas-nav-item-active bg-primary/10 text-primary"
+                          : "text-foreground/80 hover:bg-primary/5 hover:text-primary"
+                      }`}
+                    >
+                      <CreditCard className="w-4 h-4" /> {t("Nạp tiền", "Top Up")}
+                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-gradient-to-r from-orange-500 to-red-500 text-white leading-none">
+                        HOT
+                      </span>
+                      <ChevronDown className={`w-3 h-3 transition-transform ${topupOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {topupOpen && (
+                      <div className="absolute top-full left-0 pt-2 z-50">
+                        <div className="xmas-dropdown bg-card border border-border rounded-xl shadow-lg py-1 min-w-[200px]">
+                          <button
+                            onClick={() => {
+                              navigate("/nap-ngan-hang");
+                              setTopupOpen(false);
+                            }}
+                            className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-foreground hover:bg-muted"
+                          >
+                            <CreditCard className="w-4 h-4 text-primary" /> {t("Ngân hàng", "Bank Transfer")}
+                          </button>
+                          <button
+                            onClick={() => {
+                              navigate("/nap-the");
+                              setTopupOpen(false);
+                            }}
+                            className="flex items-center gap-2 w-full px-4 py-2.5 text-sm text-foreground hover:bg-muted"
+                          >
+                            <CreditCard className="w-4 h-4 text-primary" /> {t("Thẻ cào", "Scratch Card")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-              <NavPill icon={Package} label={t("Đơn hàng", "Orders")} path="/lich-su-mua" active={currentPath.startsWith("/lich-su")} />
-              <NavPill icon={Newspaper} label="Blogs" path="/faq" active={currentPath === "/faq"} />
-              <NavPill icon={FileText} label={t("Quy định", "Rules")} path="/quy-dinh-nap-the" active={currentPath.startsWith("/quy-dinh")} />
-            </nav>
+                  <NavPill icon={Package} label={t("Đơn hàng", "Orders")} path="/lich-su-mua" active={currentPath.startsWith("/lich-su")} />
+                  <NavPill icon={Newspaper} label="Blogs" path="/faq" active={currentPath === "/faq"} />
+                  <NavPill icon={FileText} label={t("Quy định", "Rules")} path="/quy-dinh-nap-the" active={currentPath.startsWith("/quy-dinh")} />
+                </nav>
 
-            <div className="hidden lg:flex items-center gap-6">
-              <div className="flex items-center gap-3">
-                <div className="xmas-accent-btn h-11 w-11 rounded-full brand-gradient flex items-center justify-center text-white shadow-md">
-                  <Phone className="w-5 h-5" />
-                </div>
-                <div className="leading-tight">
-                  <div className="xmas-contact-label text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Hotline 24/7</div>
-                  <div className="xmas-contact-value text-sm font-bold text-foreground">{hotline}</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="xmas-accent-btn h-11 w-11 rounded-full brand-gradient flex items-center justify-center text-white shadow-md">
-                  <Mail className="w-5 h-5" />
-                </div>
-                <div className="leading-tight">
-                  <div className="xmas-contact-label text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email</div>
-                  <div className="xmas-contact-value text-sm font-bold text-foreground">{email}</div>
+                <div className="hidden lg:flex items-center gap-6">
+                  <div className="flex items-center gap-3">
+                    <div className="xmas-accent-btn h-11 w-11 rounded-full brand-gradient flex items-center justify-center text-white shadow-md">
+                      <Phone className="w-5 h-5" />
+                    </div>
+                    <div className="leading-tight">
+                      <div className="xmas-contact-label text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Hotline 24/7
+                      </div>
+                      <div className="xmas-contact-value text-sm font-bold text-foreground">{hotline}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="xmas-accent-btn h-11 w-11 rounded-full brand-gradient flex items-center justify-center text-white shadow-md">
+                      <Mail className="w-5 h-5" />
+                    </div>
+                    <div className="leading-tight">
+                      <div className="xmas-contact-label text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Email
+                      </div>
+                      <div className="xmas-contact-value text-sm font-bold text-foreground">{email}</div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </header>
 
       {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-[9999] md:hidden isolate">
-          <div
-            className="fixed inset-0 z-[9999] bg-black/55"
-            onClick={() => setMobileOpen(false)}
-          />
+          <div className="fixed inset-0 z-[9999] bg-black/55" onClick={() => setMobileOpen(false)} />
 
           <aside className="xmas-mobile-drawer fixed top-0 left-0 bottom-0 z-[10000] w-[82vw] max-w-[330px] bg-card text-foreground shadow-2xl border-r border-border flex flex-col overflow-y-auto">
             <div className="px-4 py-3.5 border-b border-border flex items-center justify-between bg-card sticky top-0 z-10">
-              <button
-                type="button"
-                onClick={() => goMobile("/")}
-                className="flex items-center gap-2 text-left"
-              >
+              <button type="button" onClick={() => goMobile("/")} className="flex items-center gap-2 text-left">
                 <span className="relative inline-flex shrink-0">
-                  <SantaHat className="absolute -top-2 -left-2 z-10 h-5 w-6 -rotate-[16deg]" />
+                  {!isCleanHeader && <SantaHat className="absolute -top-2 -left-2 z-10 h-5 w-6 -rotate-[16deg]" />}
                   {logoUrl ? (
                     <img src={logoUrl} alt="ShopKietZ" className="w-8 h-8 rounded-lg object-cover" />
                   ) : (
@@ -632,9 +849,7 @@ const Header = () => {
                   </button>
                   <div className="text-center text-sm font-semibold text-foreground">
                     {t("Số dư của tôi:", "My Balance:")}{" "}
-                    <span className="font-mono font-extrabold text-primary">
-                      {formatPrice(balance ?? 0)}
-                    </span>
+                    <span className="font-mono font-extrabold text-primary">{formatPrice(balance ?? 0)}</span>
                   </div>
                 </>
               ) : (
