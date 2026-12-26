@@ -40,6 +40,8 @@ const SantaHat = ({ className = "" }: { className?: string }) => (
 const Header = () => {
   const { user, signOut } = useAuth();
   const { formatPrice, t } = useStorePrefs();
+  const { layout } = useTheme();
+  const isCleanHeader = layout?.header_style === "clean-sticky";
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = location.pathname;
