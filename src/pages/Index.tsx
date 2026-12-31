@@ -1,7 +1,6 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
-import ProductSection from "@/components/ProductSection";
 import Footer from "@/components/Footer";
 import WelcomePopup from "@/components/WelcomePopup";
 import { supabase } from "@/integrations/supabase/client";
@@ -355,7 +354,6 @@ const Index = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [shopDescription, setShopDescription] = useState<string>("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
   // Slider
@@ -523,7 +521,7 @@ const Index = () => {
   useEffect(() => {
     const fetchData = async () => {
       const [productResult, categoryResult, settingResult] = await Promise.all([
-        supabase.from("products").select("*").eq("status", "active").order("price"),
+        supabase.from("products").select("*").eq("status", "active").order("created_at", { ascending: false }),
         supabase
           .from("categories")
           .select("id, name, slug, image_url, sort_order")
@@ -887,6 +885,11 @@ const Index = () => {
     });
     return grouped;
   }, [products]);
+
+  const giftCategory = useMemo(
+    () => categories.find((cat) => isGiftCategory(cat)) || null,
+    [categories]
+  );
 
   const recentProducts = useMemo(() => products.slice(0, 10), [products]);
 
@@ -1315,7 +1318,7 @@ const Index = () => {
           </a>
         </section>
 
-        {/* 7. LƯỚI DANH MỤC 4 CỘT */}
+        {/* 7. LƯỚI DANH MỤC 4 CỘT (Gom gọn toàn bộ sản phẩm vào trong từng danh mục) */}
         <section id="danh-muc-san-pham" className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base sm:text-lg font-black uppercase text-slate-900">
@@ -1326,418 +1329,323 @@ const Index = () => {
             </span>
           </div>
 
-          <nav aria-label={t("Lọc theo danh mục", "Filter by category")} className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-pressed={selectedCategory === "all"}
-              onClick={() => setSelectedCategory("all")}
-              className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors ${
-                selectedCategory === "all"
-                  ? "border-blue-600 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-xs"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-600"
-              }`}
-            >
-              <Package className="h-3.5 w-3.5 shrink-0" />
-              <span>{t("Tất cả", "All")}</span>
-            </button>
-            {categories.map((category) => {
-              const isSelected = selectedCategory === category.slug;
-              const isGift = isGiftCategory(category);
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedCategory(category.slug)}
-                  className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
-                    isSelected
-                      ? "border-blue-600 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-xs"
-                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-600"
-                  }`}
-                >
-                  <CategoryGiftIcon
-                    imageUrl={category.image_url}
-                    alt=""
-                    imgClassName="h-4 w-4 shrink-0 object-contain"
-                    fallback={
-                      isGift ? (
-                        <Gift className="h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <Package className="h-3.5 w-3.5 shrink-0" />
-                      )
-                    }
-                  />
-                  <span>{t(category.name)}</span>
-                  {isGift && (
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase leading-none ${
-                        isSelected
-                          ? "bg-white/25 text-white"
-                          : "bg-blue-50 text-blue-600"
-                      }`}
-                    >
-                      {giftTabBadge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-
-          {!loading && categories.length > 0 && selectedCategory === "all" && (
+          {loading ? (
+            <div className="flex justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            </div>
+          ) : categories.length === 0 ? (
+            <p className="py-12 text-center text-slate-500">
+              {t("Chưa có danh mục nào.", "No categories available.")}
+            </p>
+          ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {categories.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all flex flex-col"
-                >
-                  <div className="aspect-square bg-slate-100 overflow-hidden">
-                    {cat.image_url ? (
-                      <img
-                        src={cat.image_url}
-                        alt={cat.name}
-                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-300">
-                        <Package className="w-12 h-12" />
+              {categories.map((cat) => {
+                const count = (productsByCategory[cat.name] || []).length;
+                const isGift = isGiftCategory(cat);
+                return (
+                  <Link
+                    key={cat.id}
+                    to={`/danh-muc/${cat.slug}`}
+                    className="group rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all flex flex-col"
+                  >
+                    <div className="relative aspect-square bg-slate-100 overflow-hidden">
+                      {cat.image_url ? (
+                        <img
+                          src={cat.image_url}
+                          alt={cat.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-300">
+                          {isGift ? <Gift className="w-12 h-12" /> : <Package className="w-12 h-12" />}
+                        </div>
+                      )}
+                      <span className="absolute top-2.5 right-2.5 rounded-lg bg-slate-900/80 backdrop-blur-xs px-2.5 py-1 text-[10px] font-black uppercase text-white">
+                        {isGift ? giftTabBadge : `${count} sản phẩm`}
+                      </span>
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <h3 className="text-sm font-black uppercase text-slate-900 text-center line-clamp-2">
+                        {t(cat.name)}
+                      </h3>
+                      <div className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs group-hover:opacity-95 transition">
+                        <span>Xem tất cả</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </div>
-                    )}
-                  </div>
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                    <h3 className="text-sm font-black uppercase text-slate-900 text-center line-clamp-2">
-                      {t(cat.name)}
-                    </h3>
-                    <Link
-                      to={`/danh-muc/${cat.slug}`}
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 transition"
-                    >
-                      <span>Xem tất cả</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>
 
-        {/* 8. KHU VỰC QUÀ TẶNG & SẢN PHẨM CHI TIẾT */}
-        {loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-          </div>
-        ) : categories.length === 0 ? (
-          <p className="py-12 text-center text-slate-500">
-            {t("Chưa có danh mục nào.", "No categories available.")}
-          </p>
-        ) : (
-          <div className="space-y-6">
-            {categories
-              .filter((category) => selectedCategory === "all" || category.slug === selectedCategory)
-              .map((category) => {
-                const categoryProducts = productsByCategory[category.name] || [];
-                const isGift = isGiftCategory(category);
-                const mappedProducts = categoryProducts.map((product) => ({
-                  id: product.id,
-                  name: product.name,
-                  price: formatPrice(product.price),
-                  numericPrice: product.price,
-                  stock: product.stock,
-                  description: product.description || "",
-                  product_type: product.product_type,
-                  account_availability: product.account_availability,
-                }));
+        {/* 8. SỰ KIỆN NHẬN ACC MIỄN PHÍ MỖI GIỜ (Không xổ sản phẩm thường ra trang chủ) */}
+        {!loading && giftCategory && (
+          <section
+            id={`category-${giftCategory.slug}`}
+            className="rounded-2xl border border-blue-200 bg-white shadow-sm overflow-hidden"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 bg-gradient-to-r from-[#0284c7] via-[#1d4ed8] to-[#1e3a8a] text-white">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 overflow-hidden">
+                  <CategoryGiftIcon
+                    imageUrl={giftCategory.image_url}
+                    alt={t(giftCategory.name)}
+                    imgClassName="h-9 w-9 object-contain"
+                    fallback={<Gift className="h-6 w-6 text-white" />}
+                  />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t("Sự kiện nhận acc miễn phí", "Free Account Drop")}</span>
+                  </div>
+                  <h2 className="truncate text-base sm:text-lg font-black uppercase tracking-wide">
+                    {t(giftCategory.name)}
+                  </h2>
+                </div>
+              </div>
 
-                if (!isGift) {
-                  return (
-                    <section key={category.id} id={`category-${category.slug}`}>
-                      <ProductSection
-                        title={t(category.name)}
-                        imageUrl={category.image_url || undefined}
-                        products={mappedProducts}
+              <div className="flex flex-wrap items-center gap-2">
+                {giftEventState === "ACTIVE" && giftHourlyLimitActive && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>
+                      {giftLoading
+                        ? t("Đang tải...", "Loading...")
+                        : t(
+                            `Đợt ${giftCurrentHourLabel || "giờ này"}: còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`,
+                            `Hour ${giftCurrentHourLabel || "now"}: ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`
+                          )}
+                    </span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
+                  <Package className="h-3.5 w-3.5" />
+                  <span>{t(`Tổng kho: ${giftAvailable}`, `Stock: ${giftAvailable}`)}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span className="font-mono">
+                    {giftEventState === "UPCOMING"
+                      ? t(`Chờ mở (${formatCountdown(giftStartRemainingSec)})`, `Opens in ${formatCountdown(giftStartRemainingSec)}`)
+                      : giftHourlyLimitActive && giftNextHourRemainingSec > 0
+                      ? t(`Reset ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`, `Next ${giftNextHourLabel}`)
+                      : t(`Hồi ${formatCooldownText(giftSettings.cooldown_minutes, t)}/nick`, `${formatCooldownText(giftSettings.cooldown_minutes, t)}/user`)}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                    <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600 overflow-hidden">
+                      <CategoryGiftIcon
+                        imageUrl={giftCategory.image_url}
+                        alt={t(giftCategory.name)}
+                        imgClassName="h-10 w-10 object-contain"
+                        fallback={<Gift className="h-6 w-6" />}
                       />
-                    </section>
-                  );
-                }
-
-                return (
-                  <section
-                    key={category.id}
-                    id={`category-${category.slug}`}
-                    className="rounded-2xl border border-blue-200 bg-white shadow-sm overflow-hidden"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 bg-gradient-to-r from-[#0284c7] via-[#1d4ed8] to-[#1e3a8a] text-white">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 overflow-hidden">
-                          <CategoryGiftIcon
-                            imageUrl={category.image_url}
-                            alt={t(category.name)}
-                            imgClassName="h-9 w-9 object-contain"
-                            fallback={<Gift className="h-6 w-6 text-white" />}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
-                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                            <span>{t("Sự kiện nhận acc miễn phí", "Free Account Drop")}</span>
-                          </div>
-                          <h2 className="truncate text-base sm:text-lg font-black uppercase tracking-wide">
-                            {t(category.name)}
-                          </h2>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        {giftEventState === "ACTIVE" && giftHourlyLimitActive && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
-                            <Layers className="h-3.5 w-3.5" />
-                            <span>
-                              {giftLoading
-                                ? t("Đang tải...", "Loading...")
-                                : t(
-                                    `Đợt ${giftCurrentHourLabel || "giờ này"}: còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`,
-                                    `Hour ${giftCurrentHourLabel || "now"}: ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit}`
-                                  )}
-                            </span>
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
-                          <Package className="h-3.5 w-3.5" />
-                          <span>{t(`Tổng kho: ${giftAvailable}`, `Stock: ${giftAvailable}`)}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
-                          <Clock className="h-3.5 w-3.5" />
-                          <span className="font-mono">
-                            {giftEventState === "UPCOMING"
-                              ? t(`Chờ mở (${formatCountdown(giftStartRemainingSec)})`, `Opens in ${formatCountdown(giftStartRemainingSec)}`)
-                              : giftHourlyLimitActive && giftNextHourRemainingSec > 0
-                              ? t(`Reset ${giftNextHourLabel} (${formatCountdown(giftNextHourRemainingSec)})`, `Next ${giftNextHourLabel}`)
-                              : t(`Hồi ${formatCooldownText(giftSettings.cooldown_minutes, t)}/nick`, `${formatCooldownText(giftSettings.cooldown_minutes, t)}/user`)}
-                          </span>
-                        </span>
-                      </div>
                     </div>
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <h3 className="text-base sm:text-lg font-black text-slate-900">
+                        {t(giftSettings.title)}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                        {giftEventState === "DISABLED"
+                          ? t("Chương trình hiện đang tạm dừng.", "Event is temporarily paused.")
+                          : giftEventState === "UPCOMING" && giftSettings.starts_at
+                          ? t(`Sự kiện mở nhận vào ${formatDateTimeVN(giftSettings.starts_at)}.`, `Opens at ${formatDateTimeVN(giftSettings.starts_at)}.`)
+                          : giftEventState === "ENDED"
+                          ? t("Chương trình đã kết thúc.", "Event has ended.")
+                          : t(giftSettings.description)}
+                      </p>
 
-                    <div className="p-4 sm:p-5 space-y-4">
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                            <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600 overflow-hidden">
-                              <CategoryGiftIcon
-                                imageUrl={category.image_url}
-                                alt={t(category.name)}
-                                imgClassName="h-10 w-10 object-contain"
-                                fallback={<Gift className="h-6 w-6" />}
-                              />
-                            </div>
-                            <div className="space-y-1.5 min-w-0 flex-1">
-                              <h3 className="text-base sm:text-lg font-black text-slate-900">
-                                {t(giftSettings.title)}
-                              </h3>
-                              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                                {giftEventState === "DISABLED"
-                                  ? t("Chương trình hiện đang tạm dừng.", "Event is temporarily paused.")
-                                  : giftEventState === "UPCOMING" && giftSettings.starts_at
-                                  ? t(`Sự kiện mở nhận vào ${formatDateTimeVN(giftSettings.starts_at)}.`, `Opens at ${formatDateTimeVN(giftSettings.starts_at)}.`)
-                                  : giftEventState === "ENDED"
-                                  ? t("Chương trình đã kết thúc.", "Event has ended.")
-                                  : t(giftSettings.description)}
-                              </p>
-
-                              {giftEventState === "ACTIVE" && giftHourlyLimitActive && !giftSetupPending && (
-                                <div className="max-w-md pt-1 space-y-1">
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                                    <span className="text-blue-600">
-                                      {giftHourlyExhausted
-                                        ? t(`Đã phát hết ${giftSettings.hourly_limit}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `Sold out this hour`)
-                                        : t(`Còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} left`)}
-                                    </span>
-                                    {giftNextHourLabel && giftNextHourRemainingSec > 0 && (
-                                      <span className="font-mono text-slate-500">
-                                        {t("Mở đợt mới lúc", "Refills at")} {giftNextHourLabel}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                                    <div
-                                      className={`h-full rounded-full transition-all duration-500 ${
-                                        giftHourlyExhausted ? "bg-slate-400" : "bg-gradient-to-r from-sky-500 to-blue-600"
-                                      }`}
-                                      style={{ width: `${giftHourlyProgressPct}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="shrink-0 flex sm:flex-col items-stretch gap-2">
-                            {giftSetupPending ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
-                                <Gift className="h-4 w-4" />
-                                <span>{t("Đang mở kho quà...", "Preparing pool...")}</span>
-                              </button>
-                            ) : giftEventState === "DISABLED" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
-                                <Gift className="h-4 w-4" />
-                                <span>{t("Đang tạm dừng", "Paused")}</span>
-                              </button>
-                            ) : giftEventState === "UPCOMING" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <Clock className="h-4 w-4" />
-                                <span className="font-mono">
-                                  {giftStartRemainingSec > 0 ? `${t("Mở sau", "Opens in")} ${formatCountdown(giftStartRemainingSec)}` : t("Sắp mở", "Soon")}
-                                </span>
-                              </button>
-                            ) : giftEventState === "ENDED" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
-                                <Gift className="h-4 w-4" />
-                                <span>{t("Đã kết thúc", "Ended")}</span>
-                              </button>
-                            ) : !user ? (
-                              <Link to="/dang-nhap" className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 transition">
-                                <KeyRound className="h-4 w-4" />
-                                <span>{t("Đăng nhập nhận quà", "Sign in to Claim")}</span>
-                              </Link>
-                            ) : giftMaxReached ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-700 cursor-not-allowed">
-                                <Check className="h-4 w-4" />
-                                <span>{t("Đã nhận đủ", "Limit reached")}</span>
-                              </button>
-                            ) : giftAgeRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <ShieldAlert className="h-4 w-4" />
-                                <span className="font-mono">{formatCountdown(giftAgeRemainingSec)}</span>
-                              </button>
-                            ) : giftRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <Clock className="h-4 w-4" />
-                                <span className="font-mono">{formatCountdown(giftRemainingSec)}</span>
-                              </button>
-                            ) : giftAvailable <= 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
-                                <Package className="h-4 w-4" />
-                                <span>{t("Đang hết acc", "Out of stock")}</span>
-                              </button>
-                            ) : giftIpDailyExhausted ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <Globe className="h-4 w-4" />
-                                <span className="font-mono">{formatCountdown(giftNextDayRemainingSec)}</span>
-                              </button>
-                            ) : giftIpRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <Globe className="h-4 w-4" />
-                                <span className="font-mono">{formatCountdown(giftIpRemainingSec)}</span>
-                              </button>
-                            ) : giftHourlyExhausted ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
-                                <Clock className="h-4 w-4" />
-                                <span className="font-mono">{formatCountdown(giftNextHourRemainingSec)}</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={giftClaiming || giftLoading}
-                                onClick={handleClaimGift}
-                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-6 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 disabled:opacity-60 transition"
-                              >
-                                {giftClaiming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
-                                <span>{giftClaiming ? t("Đang mở quà...", "Claiming...") : t("Nhận Acc Miễn Phí Ngay", "Claim Free Account")}</span>
-                              </button>
+                      {giftEventState === "ACTIVE" && giftHourlyLimitActive && !giftSetupPending && (
+                        <div className="max-w-md pt-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                            <span className="text-blue-600">
+                              {giftHourlyExhausted
+                                ? t(`Đã phát hết ${giftSettings.hourly_limit}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `Sold out this hour`)
+                                : t(`Còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} left`)}
+                            </span>
+                            {giftNextHourLabel && giftNextHourRemainingSec > 0 && (
+                              <span className="font-mono text-slate-500">
+                                {t("Mở đợt mới lúc", "Refills at")} {giftNextHourLabel}
+                              </span>
                             )}
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                giftHourlyExhausted ? "bg-slate-400" : "bg-gradient-to-r from-sky-500 to-blue-600"
+                              }`}
+                              style={{ width: `${giftHourlyProgressPct}%` }}
+                            />
                           </div>
                         </div>
-
-                        {justClaimed && (
-                          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-emerald-700">
-                                <Sparkles className="h-4 w-4" />
-                                {t("Nhận acc thành công!", "Gift Unlocked!")}
-                              </span>
-                              <span className="text-[11px] font-semibold text-emerald-600">
-                                {formatDateTimeVN(justClaimed.claimed_at)}
-                              </span>
-                            </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                              <code className="flex-1 break-all rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-bold text-slate-900">
-                                {justClaimed.account_data}
-                              </code>
-                              <button
-                                type="button"
-                                onClick={() => handleCopyGift(justClaimed.id, justClaimed.account_data)}
-                                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
-                              >
-                                {copiedGiftId === justClaimed.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                                <span>{copiedGiftId === justClaimed.id ? t("Đã copy", "Copied") : t("Copy Acc", "Copy")}</span>
-                              </button>
-                            </div>
-                            {justClaimed.note && (
-                              <p className="text-xs font-medium text-emerald-800">
-                                {justClaimed.note}
-                              </p>
-                            )}
-                          </div>
-                        )}
-
-                        {user && giftClaims.length > 0 && (
-                          <div className="border-t border-slate-200 pt-3">
-                            <button
-                              type="button"
-                              onClick={() => setShowClaimHistory((prev) => !prev)}
-                              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-600 hover:underline"
-                            >
-                              <KeyRound className="h-3.5 w-3.5" />
-                              <span>{t(`Quà bạn đã nhận (${giftClaims.length})`, `Your claimed gifts (${giftClaims.length})`)}</span>
-                              {showClaimHistory ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                            </button>
-
-                            {showClaimHistory && (
-                              <div className="mt-2.5 space-y-2 max-h-60 overflow-y-auto pr-1">
-                                {giftClaims.map((claim) => (
-                                  <div
-                                    key={claim.id}
-                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
-                                  >
-                                    <div className="min-w-0 space-y-0.5">
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
-                                        <span className="font-bold text-blue-600">{claim.title}</span>
-                                        <span>•</span>
-                                        <span>{formatDateTimeVN(claim.claimed_at)}</span>
-                                      </div>
-                                      <code className="block break-all text-xs font-bold text-slate-900">
-                                        {claim.account_data}
-                                      </code>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyGift(claim.id, claim.account_data)}
-                                      className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 transition"
-                                    >
-                                      {copiedGiftId === claim.id ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                                      <span>{copiedGiftId === claim.id ? t("Đã copy", "Copied") : "Copy"}</span>
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {mappedProducts.length > 0 && (
-                        <ProductSection
-                          title={t(category.name)}
-                          imageUrl={category.image_url || undefined}
-                          products={mappedProducts}
-                        />
                       )}
                     </div>
-                  </section>
-                );
-              })}
-          </div>
+                  </div>
+
+                  <div className="shrink-0 flex sm:flex-col items-stretch gap-2">
+                    {giftSetupPending ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
+                        <Gift className="h-4 w-4" />
+                        <span>{t("Đang mở kho quà...", "Preparing pool...")}</span>
+                      </button>
+                    ) : giftEventState === "DISABLED" ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
+                        <Gift className="h-4 w-4" />
+                        <span>{t("Đang tạm dừng", "Paused")}</span>
+                      </button>
+                    ) : giftEventState === "UPCOMING" ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <Clock className="h-4 w-4" />
+                        <span className="font-mono">
+                          {giftStartRemainingSec > 0 ? `${t("Mở sau", "Opens in")} ${formatCountdown(giftStartRemainingSec)}` : t("Sắp mở", "Soon")}
+                        </span>
+                      </button>
+                    ) : giftEventState === "ENDED" ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
+                        <Gift className="h-4 w-4" />
+                        <span>{t("Đã kết thúc", "Ended")}</span>
+                      </button>
+                    ) : !user ? (
+                      <Link to="/dang-nhap" className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 transition">
+                        <KeyRound className="h-4 w-4" />
+                        <span>{t("Đăng nhập nhận quà", "Sign in to Claim")}</span>
+                      </Link>
+                    ) : giftMaxReached ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-700 cursor-not-allowed">
+                        <Check className="h-4 w-4" />
+                        <span>{t("Đã nhận đủ", "Limit reached")}</span>
+                      </button>
+                    ) : giftAgeRemainingSec > 0 ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <ShieldAlert className="h-4 w-4" />
+                        <span className="font-mono">{formatCountdown(giftAgeRemainingSec)}</span>
+                      </button>
+                    ) : giftRemainingSec > 0 ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <Clock className="h-4 w-4" />
+                        <span className="font-mono">{formatCountdown(giftRemainingSec)}</span>
+                      </button>
+                    ) : giftAvailable <= 0 ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
+                        <Package className="h-4 w-4" />
+                        <span>{t("Đang hết acc", "Out of stock")}</span>
+                      </button>
+                    ) : giftIpDailyExhausted ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <Globe className="h-4 w-4" />
+                        <span className="font-mono">{formatCountdown(giftNextDayRemainingSec)}</span>
+                      </button>
+                    ) : giftIpRemainingSec > 0 ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <Globe className="h-4 w-4" />
+                        <span className="font-mono">{formatCountdown(giftIpRemainingSec)}</span>
+                      </button>
+                    ) : giftHourlyExhausted ? (
+                      <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
+                        <Clock className="h-4 w-4" />
+                        <span className="font-mono">{formatCountdown(giftNextHourRemainingSec)}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={giftClaiming || giftLoading}
+                        onClick={handleClaimGift}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-6 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 disabled:opacity-60 transition"
+                      >
+                        {giftClaiming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+                        <span>{giftClaiming ? t("Đang mở quà...", "Claiming...") : t("Nhận Acc Miễn Phí Ngay", "Claim Free Account")}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {justClaimed && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-emerald-700">
+                        <Sparkles className="h-4 w-4" />
+                        {t("Nhận acc thành công!", "Gift Unlocked!")}
+                      </span>
+                      <span className="text-[11px] font-semibold text-emerald-600">
+                        {formatDateTimeVN(justClaimed.claimed_at)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <code className="flex-1 break-all rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-bold text-slate-900">
+                        {justClaimed.account_data}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyGift(justClaimed.id, justClaimed.account_data)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
+                      >
+                        {copiedGiftId === justClaimed.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        <span>{copiedGiftId === justClaimed.id ? t("Đã copy", "Copied") : t("Copy Acc", "Copy")}</span>
+                      </button>
+                    </div>
+                    {justClaimed.note && (
+                      <p className="text-xs font-medium text-emerald-800">
+                        {justClaimed.note}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {user && giftClaims.length > 0 && (
+                  <div className="border-t border-slate-200 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowClaimHistory((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-600 hover:underline"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>{t(`Quà bạn đã nhận (${giftClaims.length})`, `Your claimed gifts (${giftClaims.length})`)}</span>
+                      {showClaimHistory ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+
+                    {showClaimHistory && (
+                      <div className="mt-2.5 space-y-2 max-h-60 overflow-y-auto pr-1">
+                        {giftClaims.map((claim) => (
+                          <div
+                            key={claim.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
+                                <span className="font-bold text-blue-600">{claim.title}</span>
+                                <span>•</span>
+                                <span>{formatDateTimeVN(claim.claimed_at)}</span>
+                              </div>
+                              <code className="block break-all text-xs font-bold text-slate-900">
+                                {claim.account_data}
+                              </code>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyGift(claim.id, claim.account_data)}
+                              className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 transition"
+                            >
+                              {copiedGiftId === claim.id ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                              <span>{copiedGiftId === claim.id ? t("Đã copy", "Copied") : "Copy"}</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
         )}
       </main>
 
