@@ -94,7 +94,13 @@ const App = () => (
           <TooltipProvider>
             <ShopThemeController />
             <Toaster />
-            <Sonner />
+            <Sonner
+              position="top-center"
+              style={{ zIndex: 9999 }}
+              toastOptions={{
+                className: "rounded-2xl shadow-2xl",
+              }}
+            />
             <ClickSparkle />
             <TopupNotifier />
             <KietzBadge />
