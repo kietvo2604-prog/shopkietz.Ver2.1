@@ -141,6 +141,7 @@ const ProductDetail = () => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showBoost, setShowBoost] = useState(false);
   const [buying, setBuying] = useState(false);
+  const [selectedAccId, setSelectedAccId] = useState<string | null>(null);
   const [selectedAccCode, setSelectedAccCode] = useState<string | null>(null);
   const [activeImage, setActiveImage] = useState<string | null>(null);
 
@@ -263,12 +264,19 @@ const ProductDetail = () => {
     }
     setBuying(true);
 
-    const { data, error } = await supabase.rpc("purchase_product_batch", {
-      p_user_id: user.id,
-      p_product_id: product.id,
-      p_quantity: quantity,
-      p_discount_code: discountCode || null,
-    } as any);
+    const { data, error } = selectedAccId
+      ? await supabase.rpc("purchase_single_account" as any, {
+          p_user_id: user.id,
+          p_product_id: product.id,
+          p_account_id: selectedAccId,
+          p_discount_code: discountCode || null,
+        })
+      : await supabase.rpc("purchase_product_batch", {
+          p_user_id: user.id,
+          p_product_id: product.id,
+          p_quantity: quantity,
+          p_discount_code: discountCode || null,
+        } as any);
 
     if (error) {
       setBuying(false);
@@ -277,10 +285,10 @@ const ProductDetail = () => {
     }
 
     const result = data as any;
-    if (!result.success) {
+    if (!result?.success) {
       setBuying(false);
       toast({
-        title: result.error || t("Mua hàng thất bại", "Purchase failed"),
+        title: result?.error || t("Mua hàng thất bại", "Purchase failed"),
         variant: "destructive",
       });
       return;
@@ -301,6 +309,8 @@ const ProductDetail = () => {
     }
 
     setBuying(false);
+    setSelectedAccId(null);
+    setSelectedAccCode(null);
     toast({
       title: t("Mua hàng thành công!", "Purchase successful!"),
       description: `${t("Mã đơn", "Order ID")}: ${result.order_code}`,
@@ -639,6 +649,7 @@ const ProductDetail = () => {
                           ) : (
                             <button
                               onClick={() => {
+                                setSelectedAccId(null);
                                 setSelectedAccCode(null);
                                 setShowConfirm(true);
                               }}
@@ -775,6 +786,7 @@ const ProductDetail = () => {
                                 navigate("/dang-nhap");
                                 return;
                               }
+                              setSelectedAccId(acc.id);
                               setSelectedAccCode(acc.account_code);
                               setShowConfirm(true);
                             }}
@@ -797,13 +809,19 @@ const ProductDetail = () => {
 
       <PurchaseConfirmDialog
         open={showConfirm}
-        onOpenChange={setShowConfirm}
+        onOpenChange={(open) => {
+          setShowConfirm(open);
+          if (!open) {
+            setSelectedAccId(null);
+            setSelectedAccCode(null);
+          }
+        }}
         productName={
           selectedAccCode ? `${product.name} (${selectedAccCode})` : product.name
         }
         price={formatPrice(product.price)}
         numericPrice={product.price}
-        stock={accountItems.length > 0 ? availableCount : product.stock}
+        stock={selectedAccId ? 1 : accountItems.length > 0 ? availableCount : product.stock}
         onConfirm={(qty, code) => handleBuy(qty, code)}
         buying={buying}
       />
