@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ShoppingCart, Eye, Loader2, AlertTriangle } from "lucide-react";
+import { ShoppingCart, Eye, Loader2, AlertTriangle, Sparkles, Package } from "lucide-react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -75,7 +75,10 @@ const ProductCard = ({
   const handleBoostBuy = async (username: string, password: string, note: string) => {
     if (!user || !id) return;
     if (!username || !password) {
-      toast({ title: t("Vui lòng nhập tài khoản và mật khẩu", "Please enter username and password"), variant: "destructive" });
+      toast({
+        title: t("Vui lòng nhập tài khoản và mật khẩu", "Please enter username and password"),
+        variant: "destructive",
+      });
       return;
     }
     setBuying(true);
@@ -99,7 +102,10 @@ const ProductCard = ({
       return;
     }
     setShowBoost(false);
-    toast({ title: t("Đã đặt dịch vụ cày thuê!", "Boosting order placed!"), description: `${t("Mã đơn", "Order ID")}: ${r.order_code}` });
+    toast({
+      title: t("Đã đặt dịch vụ cày thuê!", "Boosting order placed!"),
+      description: `${t("Mã đơn", "Order ID")}: ${r.order_code}`,
+    });
     window.location.href = "/lich-su-cay-thue";
   };
 
@@ -142,7 +148,10 @@ const ProductCard = ({
         setBuying(false);
         return;
       }
-      toast({ title: result.error || t("Mua hàng thất bại", "Purchase failed"), variant: "destructive" });
+      toast({
+        title: result.error || t("Mua hàng thất bại", "Purchase failed"),
+        variant: "destructive",
+      });
       setBuying(false);
       return;
     }
@@ -163,28 +172,38 @@ const ProductCard = ({
   };
 
   const renderCard = () => {
-    // 1. Giao diện Bears Dark (tối giản, mua 1 chạm)
+    // 1. Giao diện Compact (tối giản, mua 1 chạm)
     if (cardStyle === "compact-dark") {
       return (
         <div
-          className="group tm-card flex min-h-[168px] flex-col p-4 transition-all duration-200 hover:-translate-y-0.5"
+          className="group tm-card flex min-h-[168px] flex-col rounded-2xl border p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
           style={{
             backgroundColor: "var(--tm-card)",
             borderColor: isBoost ? "var(--tm-accent)" : "var(--tm-border)",
           }}
         >
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-sm font-bold leading-snug" style={{ color: "var(--tm-text)" }}>
+            <h3
+              className="line-clamp-2 text-sm font-extrabold leading-snug"
+              style={{ color: "var(--tm-text)" }}
+            >
               {t(name)}
             </h3>
             <span
-              className="shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold"
+              className="shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase"
               style={{
-                backgroundColor: !isBoost && stock <= 0 ? "rgba(239,68,68,0.18)" : "rgba(56,189,248,0.14)",
-                color: !isBoost && stock <= 0 ? "#f87171" : "var(--tm-primary)",
+                backgroundColor:
+                  !isBoost && stock <= 0
+                    ? "rgba(239,68,68,0.14)"
+                    : "rgba(56,189,248,0.14)",
+                color: !isBoost && stock <= 0 ? "#ef4444" : "var(--tm-primary)",
               }}
             >
-              {isBoost ? t("Cày thuê", "Boost") : stock > 0 ? `${t("Còn", "Stock")} ${stock.toLocaleString("vi-VN")}` : t("Hết", "Out")}
+              {isBoost
+                ? t("Cày thuê", "Boost")
+                : stock > 0
+                ? `${t("Còn", "Stock")} ${stock.toLocaleString("vi-VN")}`
+                : t("Hết", "Out")}
             </span>
           </div>
 
@@ -195,14 +214,20 @@ const ProductCard = ({
           )}
 
           {!isBoost && stock > 0 && isPreOrderAccount && (
-            <span className="mt-2 inline-flex w-fit items-center rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
+            <span className="mt-2 inline-flex w-fit items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">
               {t("Đợi giao", "Pre-order")}
             </span>
           )}
 
-          <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3" style={{ borderColor: "var(--tm-border)" }}>
+          <div
+            className="mt-auto flex items-center justify-between gap-2 border-t pt-3"
+            style={{ borderColor: "var(--tm-border)" }}
+          >
             <div className="min-w-0">
-              <p className="truncate font-mono text-base font-extrabold tabular-nums" style={{ color: "var(--tm-primary)" }}>
+              <p
+                className="truncate font-mono text-base font-black tabular-nums"
+                style={{ color: "var(--tm-primary)" }}
+              >
                 {user ? price : t("Đăng nhập", "Sign In")}
               </p>
             </div>
@@ -211,7 +236,7 @@ const ProductCard = ({
                 <Link
                   to={`/san-pham/${id}`}
                   title={t("Chi tiết", "Details")}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:opacity-90"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border transition-colors hover:opacity-90"
                   style={{ borderColor: "var(--tm-border)", color: "var(--tm-text-muted)" }}
                 >
                   <Eye className="h-3.5 w-3.5" />
@@ -222,13 +247,28 @@ const ProductCard = ({
                   type="button"
                   onClick={() => (isBoost ? setShowBoost(true) : setShowConfirm(true))}
                   disabled={buying || (!isBoost && stock <= 0)}
-                  className="tm-btn-primary inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold disabled:opacity-50"
+                  className="tm-btn-primary inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold disabled:opacity-50"
                 >
-                  {buying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingCart className="h-3.5 w-3.5" />}
-                  {buying ? "..." : !isBoost && stock <= 0 ? t("Hết", "Sold Out") : isBoost ? t("Đặt", "Order") : isPreOrderAccount ? t("Đặt trước", "Pre-Order") : t("Mua", "Buy")}
+                  {buying ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                  )}
+                  {buying
+                    ? "..."
+                    : !isBoost && stock <= 0
+                    ? t("Hết", "Sold Out")
+                    : isBoost
+                    ? t("Đặt", "Order")
+                    : isPreOrderAccount
+                    ? t("Đặt trước", "Pre-Order")
+                    : t("Mua", "Buy")}
                 </button>
               ) : (
-                <Link to="/dang-nhap" className="tm-btn-primary inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-bold">
+                <Link
+                  to="/dang-nhap"
+                  className="tm-btn-primary inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-extrabold"
+                >
                   {t("Đăng nhập", "Sign In")}
                 </Link>
               )}
@@ -238,7 +278,7 @@ const ProductCard = ({
       );
     }
 
-    // 2. Giao diện Neon Roblox (bo góc lớn + glow nhẹ khi hover)
+    // 2. Giao diện Neon Glow
     if (cardStyle === "neon-glow") {
       return (
         <div
@@ -249,7 +289,10 @@ const ProductCard = ({
           }}
         >
           <div className="flex flex-col gap-2.5">
-            <h3 className="line-clamp-2 text-sm font-extrabold leading-relaxed" style={{ color: "var(--tm-text)" }}>
+            <h3
+              className="line-clamp-2 text-sm font-extrabold leading-relaxed"
+              style={{ color: "var(--tm-text)" }}
+            >
               {t(name)}
             </h3>
             <div className="flex flex-wrap gap-1.5">
@@ -261,22 +304,32 @@ const ProductCard = ({
                   border: "1px solid rgba(168,85,247,0.45)",
                 }}
               >
-                {isBoost ? t("Cày thuê", "Boost") : `${t("Kho:", "Stock:")} ${stock.toLocaleString("vi-VN")}`}
+                {isBoost
+                  ? t("Cày thuê", "Boost")
+                  : `${t("Kho:", "Stock:")} ${stock.toLocaleString("vi-VN")}`}
               </span>
             </div>
             <p className="font-mono text-lg font-black" style={{ color: "var(--tm-primary)" }}>
               {user ? price : t("Đăng nhập", "Sign In")}
             </p>
             {tags.length > 0 && (
-              <p className="line-clamp-1 text-xs" style={{ color: "var(--tm-text-muted)" }}>&raquo; {t(tags[0])}</p>
+              <p className="line-clamp-1 text-xs" style={{ color: "var(--tm-text-muted)" }}>
+                &raquo; {t(tags[0])}
+              </p>
             )}
           </div>
           <div className="mt-auto grid grid-cols-2 gap-2 pt-3">
             {id ? (
-              <Link to={`/san-pham/${id}`} className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors hover:opacity-90" style={{ borderColor: "var(--tm-border)", color: "var(--tm-text)" }}>
+              <Link
+                to={`/san-pham/${id}`}
+                className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors hover:opacity-90"
+                style={{ borderColor: "var(--tm-border)", color: "var(--tm-text)" }}
+              >
                 <Eye className="w-3.5 h-3.5" /> {t("Chi tiết", "Details")}
               </Link>
-            ) : <span />}
+            ) : (
+              <span />
+            )}
             {user ? (
               <button
                 type="button"
@@ -284,11 +337,24 @@ const ProductCard = ({
                 disabled={buying || (!isBoost && stock <= 0)}
                 className="tm-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-extrabold disabled:opacity-50"
               >
-                {buying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-                {buying ? "..." : !isBoost && stock <= 0 ? t("Hết", "Sold Out") : isBoost ? t("Đặt cày", "Order") : t("Mua ngay", "Buy Now")}
+                {buying ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                )}
+                {buying
+                  ? "..."
+                  : !isBoost && stock <= 0
+                  ? t("Hết", "Sold Out")
+                  : isBoost
+                  ? t("Đặt cày", "Order")
+                  : t("Mua ngay", "Buy Now")}
               </button>
             ) : (
-              <Link to="/dang-nhap" className="tm-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-extrabold">
+              <Link
+                to="/dang-nhap"
+                className="tm-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-extrabold"
+              >
                 {t("Đăng nhập", "Sign In")}
               </Link>
             )}
@@ -297,60 +363,104 @@ const ProductCard = ({
       );
     }
 
-    // 3. Giao diện ShopKietZ Classic (giữ nguyên bố cục gốc)
+    // 3. Giao diện ShopKietZ Classic (đồng bộ Light Mode trắng - xanh dương)
     return (
-      <div className={`group flex min-h-48 flex-col rounded-lg border bg-card p-4 transition-shadow hover:shadow-md ${isBoost ? "border-accent/50" : "border-border"}`}>
+      <div
+        className={`group flex min-h-48 flex-col rounded-2xl border bg-white p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+          isBoost ? "border-blue-300 ring-1 ring-blue-100" : "border-slate-200 hover:border-blue-400"
+        }`}
+      >
         <div className="flex flex-col gap-2.5">
-          <h3 className="line-clamp-2 text-sm font-bold leading-relaxed text-foreground transition-colors group-hover:text-primary">
+          <h3 className="line-clamp-2 text-sm font-black leading-snug text-slate-900 transition-colors group-hover:text-blue-600">
             {t(name)}
           </h3>
           <div className="flex flex-wrap gap-1.5">
-            <span className={`inline-flex items-center rounded-sm px-2 py-1 text-xs font-bold text-accent-foreground ${isBoost ? "bg-accent" : stock > 0 ? "bg-accent" : "bg-destructive text-destructive-foreground"}`}>
-              {isBoost ? t("Nhận đơn cày thuê", "Boosting available") : `${t("Kho hàng:", "In stock:")} ${stock.toLocaleString("vi-VN")}`}
+            <span
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
+                isBoost
+                  ? "bg-blue-600 text-white"
+                  : stock > 0
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : "bg-slate-100 text-slate-500 border border-slate-200"
+              }`}
+            >
+              {isBoost ? (
+                <>
+                  <Sparkles className="w-3 h-3" />
+                  <span>{t("Cày thuê", "Boosting")}</span>
+                </>
+              ) : (
+                <>
+                  <Package className="w-3 h-3" />
+                  <span>
+                    {t("Kho:", "Stock:")} {stock.toLocaleString("vi-VN")}
+                  </span>
+                </>
+              )}
             </span>
+
             {!isBoost && stock > 0 && (
               <span
-                className={`inline-flex items-center rounded-sm px-2 py-1 text-xs font-bold border ${
+                className={`inline-flex items-center rounded-lg px-2 py-0.5 text-[10px] font-bold border ${
                   isPreOrderAccount
-                    ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
-                    : "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-blue-50 text-blue-700 border-blue-200"
                 }`}
               >
                 {isPreOrderAccount ? t("Đợi giao", "Pre-order") : t("Có sẵn", "Ready")}
               </span>
             )}
-            {!isBoost && stock <= 0 && (
-              <span className="inline-flex items-center rounded-sm bg-muted px-2 py-1 text-xs font-bold text-muted-foreground">
-                {t("Hết hàng", "Out of stock")}
-              </span>
-            )}
           </div>
-          <p className="text-base font-extrabold leading-tight text-primary">
+
+          <p className="text-lg font-black leading-tight text-blue-600">
             {user ? price : t("Đăng nhập", "Sign In")}
           </p>
+
           {tags.length > 0 && (
-            <p className="line-clamp-1 text-xs leading-relaxed text-muted-foreground">&raquo; {t(tags[0])}</p>
+            <p className="line-clamp-1 text-xs font-medium text-slate-500">
+              &raquo; {t(tags[0])}
+            </p>
           )}
         </div>
 
-        <div className="mt-auto grid grid-cols-2 gap-2 pt-2">
+        <div className="mt-auto grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
           {id ? (
-            <Link to={`/san-pham/${id}`} className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-muted border border-border hover:bg-border transition-colors text-xs font-semibold text-foreground">
+            <Link
+              to={`/san-pham/${id}`}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+            >
               <Eye className="w-3.5 h-3.5" /> {t("Chi tiết", "Details")}
             </Link>
-          ) : <span />}
+          ) : (
+            <span />
+          )}
           {user ? (
             <button
               type="button"
               onClick={() => (isBoost ? setShowBoost(true) : setShowConfirm(true))}
               disabled={buying || (!isBoost && stock <= 0)}
-              className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-xs font-bold disabled:opacity-50"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-2 py-2 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 transition-opacity disabled:opacity-50"
             >
-              {buying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShoppingCart className="w-3.5 h-3.5" />}
-              {buying ? "..." : !isBoost && stock <= 0 ? t("Hết", "Sold Out") : isBoost ? t("Đặt cày", "Order Boost") : isPreOrderAccount ? t("Đặt trước", "Pre-Order") : t("Mua ngay", "Buy Now")}
+              {buying ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ShoppingCart className="w-3.5 h-3.5" />
+              )}
+              {buying
+                ? "..."
+                : !isBoost && stock <= 0
+                ? t("Hết", "Sold Out")
+                : isBoost
+                ? t("Đặt cày", "Order")
+                : isPreOrderAccount
+                ? t("Đặt trước", "Pre-Order")
+                : t("Mua ngay", "Buy Now")}
             </button>
           ) : (
-            <Link to="/dang-nhap" className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-xs font-bold">
+            <Link
+              to="/dang-nhap"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-2 py-2 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 transition-opacity"
+            >
               <ShoppingCart className="w-3.5 h-3.5" /> {t("Đăng nhập", "Sign In")}
             </Link>
           )}
@@ -385,57 +495,93 @@ const ProductCard = ({
 
       {showAccDialog && (
         <Dialog open={showAccDialog} onOpenChange={setShowAccDialog}>
-          <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()}>
+          <DialogContent
+            className="sm:max-w-md rounded-2xl bg-white border-slate-200"
+            onPointerDownOutside={(e) => e.preventDefault()}
+          >
             <DialogHeader>
-              <DialogTitle className="text-primary flex items-center gap-2">
-                {purchasedIsPreOrder ? t("Đơn hàng đang chờ xử lý", "Order pending") : t("Mua hàng thành công!", "Purchase successful!")}
+              <DialogTitle className="text-blue-600 flex items-center gap-2 font-black">
+                {purchasedIsPreOrder
+                  ? t("Đơn hàng đang chờ xử lý", "Order pending")
+                  : t("Mua hàng thành công!", "Purchase successful!")}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-slate-500">
                 {purchasedIsPreOrder
                   ? t(ZALO_PENDING_MESSAGE)
-                  : t("Đơn hàng đã được tạo. Xem chi tiết đơn hàng để lấy thông tin tài khoản.", "Order created. View order details to get account info.")}
+                  : t(
+                      "Đơn hàng đã được tạo. Xem chi tiết đơn hàng để lấy thông tin tài khoản.",
+                      "Order created. View order details to get account info."
+                    )}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
-              <div className="bg-muted border border-border rounded-lg p-4">
-                <p className="text-xs text-muted-foreground mb-1 font-semibold">{t("Sản phẩm:", "Product:")}</p>
-                <p className="text-sm text-foreground font-medium">{t(name)} (x{purchasedQuantity})</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <p className="text-xs text-slate-500 mb-1 font-semibold">
+                  {t("Sản phẩm:", "Product:")}
+                </p>
+                <p className="text-sm text-slate-900 font-bold">
+                  {t(name)} (x{purchasedQuantity})
+                </p>
               </div>
-              <div className="bg-muted border border-border rounded-lg p-4">
-                <p className="text-xs text-muted-foreground mb-1 font-semibold">{t("Mã đơn:", "Order ID:")}</p>
-                <p className="text-sm text-primary font-mono font-bold">{purchasedOrderCode}</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <p className="text-xs text-slate-500 mb-1 font-semibold">
+                  {t("Mã đơn:", "Order ID:")}
+                </p>
+                <p className="text-sm text-blue-600 font-mono font-black">{purchasedOrderCode}</p>
               </div>
               {purchasedIsPreOrder ? (
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 space-y-1.5">
-                  <p className="text-xs font-bold text-amber-500">{t("Hướng dẫn nhận tài khoản:", "Account delivery guide:")}</p>
-                  <p className="text-xs text-foreground">{t(ZALO_PENDING_MESSAGE)}.</p>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-1.5">
+                  <p className="text-xs font-bold text-amber-700">
+                    {t("Hướng dẫn nhận tài khoản:", "Account delivery guide:")}
+                  </p>
+                  <p className="text-xs text-slate-700">{t(ZALO_PENDING_MESSAGE)}.</p>
                   <a
                     href="https://zalo.me/0987672604"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block pt-1 text-xs font-bold text-primary underline"
+                    className="inline-block pt-1 text-xs font-bold text-blue-600 underline"
                   >
                     {t("Mở Zalo Admin (0987672604)", "Open Zalo Admin (0987672604)")} &rarr;
                   </a>
                 </div>
               ) : (
-                <div className="bg-muted border border-border rounded-lg p-4">
-                  <p className="text-xs text-muted-foreground mb-1 font-semibold">{t("Thông tin tài khoản:", "Account info:")}</p>
-                  <p className="text-sm text-muted-foreground">●●●●●●●● ({t("đã ẩn", "hidden")})</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {t('Bấm "Xem chi tiết" để xem thông tin tài khoản đầy đủ.', 'Click "View details" to see full account info.')}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <p className="text-xs text-slate-500 mb-1 font-semibold">
+                    {t("Thông tin tài khoản:", "Account info:")}
+                  </p>
+                  <p className="text-sm text-slate-400">●●●●●●●● ({t("đã ẩn", "hidden")})</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {t(
+                      'Bấm "Xem chi tiết" để xem thông tin tài khoản đầy đủ.',
+                      'Click "View details" to see full account info.'
+                    )}
                   </p>
                 </div>
               )}
             </div>
             <DialogFooter className="flex flex-col sm:flex-row gap-2">
-              <Link to={`/don-hang/${purchasedOrderId}`} onClick={() => setShowAccDialog(false)} className="flex items-center justify-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity">
+              <Link
+                to={`/don-hang/${purchasedOrderId}`}
+                onClick={() => setShowAccDialog(false)}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white rounded-xl text-sm font-bold hover:opacity-95 transition-opacity"
+              >
                 <Eye className="w-4 h-4" /> {t("Xem chi tiết", "View details")}
               </Link>
-              <button type="button" onClick={() => { setShowAccDialog(false); window.location.reload(); }} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAccDialog(false);
+                  window.location.reload();
+                }}
+                className="px-4 py-2.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-sm font-bold hover:bg-blue-100 transition-colors"
+              >
                 {t("Mua thêm", "Buy more")}
               </button>
-              <Link to="/lich-su-mua" onClick={() => setShowAccDialog(false)} className="px-4 py-2 bg-muted text-foreground rounded-lg text-sm font-semibold hover:bg-border transition-colors text-center">
+              <Link
+                to="/lich-su-mua"
+                onClick={() => setShowAccDialog(false)}
+                className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-200 transition-colors text-center"
+              >
                 {t("Lịch sử giao dịch", "Order history")}
               </Link>
             </DialogFooter>
@@ -444,18 +590,18 @@ const ProductCard = ({
       )}
 
       <Dialog open={showInsufficientBalance} onOpenChange={setShowInsufficientBalance}>
-        <DialogContent className="sm:max-w-sm max-w-[90%] rounded-2xl p-6 text-center bg-white dark:bg-white border-0 shadow-2xl">
+        <DialogContent className="sm:max-w-sm max-w-[90%] rounded-2xl p-6 text-center bg-white border-0 shadow-2xl">
           <div className="flex flex-col items-center gap-4 py-4">
             <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center">
               <AlertTriangle className="w-8 h-8 text-red-500" />
             </div>
-            <DialogTitle className="text-lg font-bold text-gray-900">
+            <DialogTitle className="text-lg font-bold text-slate-900">
               {t("Số dư không đủ, vui lòng nạp thêm", "Insufficient balance, please top up")}
             </DialogTitle>
             <button
               type="button"
               onClick={() => setShowInsufficientBalance(false)}
-              className="w-full py-3 bg-blue-600 text-white rounded-xl text-base font-semibold hover:bg-blue-700 transition-colors"
+              className="w-full py-3 bg-gradient-to-r from-sky-500 to-blue-600 text-white rounded-xl text-base font-bold hover:opacity-95 transition-opacity"
             >
               OK
             </button>
