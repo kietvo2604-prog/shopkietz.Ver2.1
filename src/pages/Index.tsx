@@ -1,5 +1,5 @@
-import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import Header from "@/components/Header";
 import ProductSection from "@/components/ProductSection";
 import Footer from "@/components/Footer";
@@ -15,19 +15,33 @@ import {
   parseGiftTimestampMs,
 } from "@/lib/giftTime";
 import {
+  AlertTriangle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
+  Coins,
   Copy,
+  CreditCard,
   Gift,
   Globe,
+  Headphones,
   KeyRound,
   Layers,
   Loader2,
+  Lock,
+  Megaphone,
+  MessageCircle,
   Package,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  User,
+  Video,
 } from "lucide-react";
 
 type Category = {
@@ -48,6 +62,7 @@ type Product = {
   image_url: string | null;
   product_type?: string;
   account_availability?: string | null;
+  created_at?: string;
 };
 
 type ClaimedGift = {
@@ -147,6 +162,30 @@ const DEFAULT_GIFT_SETTINGS: GiftSettings = {
   starts_at: null,
   ends_at: null,
 };
+
+const HERO_SLIDES = [
+  {
+    id: 1,
+    badge: "SHOPKIETZ • UY TÍN 24/7",
+    title: "HỆ THỐNG BÁN ACC ROBLOX & BLOX FRUITS TỰ ĐỘNG",
+    subtitle: "Giao dịch tự động trong 3 giây, bảo hành rõ ràng, hỗ trợ nhiệt tình 24/7.",
+    ctaText: "XEM DANH MỤC",
+    ctaHref: "#danh-muc-san-pham",
+    bg: "from-[#0284c7] via-[#1d4ed8] to-[#1e3a8a]",
+  },
+  {
+    id: 2,
+    badge: "NẠP TIỀN SIÊU TỐC",
+    title: "NẠP THẺ CÀO & NGÂN HÀNG QR AUTO KHÔNG MẤT PHÍ",
+    subtitle: "Hệ thống cộng tiền tự động sau khi chuyển khoản đúng nội dung.",
+    ctaText: "NẠP TIỀN NGAY",
+    ctaHref: "/nap-ngan-hang",
+    bg: "from-[#2563eb] via-[#4f46e5] to-[#7c3aed]",
+  },
+];
+
+const CARD_TYPES = ["VIETTEL", "VINAPHONE", "MOBIFONE", "ZING", "GARENA"];
+const CARD_AMOUNTS = [10000, 20000, 30000, 50000, 100000, 200000, 300000, 500000, 1000000];
 
 const normalizeText = (text: string): string =>
   (text || "")
@@ -254,12 +293,12 @@ const renderFormattedLine = (line: string, t: (vi: string, en?: string) => strin
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary underline underline-offset-2"
+          className="text-blue-600 underline underline-offset-2"
         >
           {t(label)}
         </a>
       ) : (
-        <a key={idx} href={href} className="text-primary underline underline-offset-2">
+        <a key={idx} href={href} className="text-blue-600 underline underline-offset-2">
           {t(label)}
         </a>
       );
@@ -272,7 +311,7 @@ const renderFormattedLine = (line: string, t: (vi: string, en?: string) => strin
           href={part}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary underline underline-offset-2"
+          className="text-blue-600 underline underline-offset-2"
         >
           {part}
         </a>
@@ -311,6 +350,7 @@ const Index = () => {
   const { user } = useAuth();
   const { formatPrice, t } = useStorePrefs();
   const { toast } = useToast();
+  const navigate = useNavigate();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -318,6 +358,18 @@ const Index = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
+  // Slider
+  const [slideIdx, setSlideIdx] = useState(0);
+  const recentRef = useRef<HTMLDivElement>(null);
+
+  // Form nạp thẻ nhanh
+  const [cardType, setCardType] = useState("VIETTEL");
+  const [cardAmount, setCardAmount] = useState<number>(50000);
+  const [cardSerial, setCardSerial] = useState("");
+  const [cardCode, setCardCode] = useState("");
+  const [submittingCard, setSubmittingCard] = useState(false);
+
+  // Gift states
   const [giftSettings, setGiftSettings] = useState<GiftSettings>(DEFAULT_GIFT_SETTINGS);
   const [giftEventState, setGiftEventState] = useState<GiftEventState>("ACTIVE");
   const [giftAvailable, setGiftAvailable] = useState<number>(0);
@@ -500,6 +552,13 @@ const Index = () => {
     setJustClaimed(null);
     void fetchGiftStatus();
   }, [user?.id, fetchGiftStatus]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (
@@ -750,6 +809,60 @@ const Index = () => {
     }
   };
 
+  const handleQuickCardSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      navigate("/dang-nhap");
+      return;
+    }
+    if (!cardSerial.trim() || !cardCode.trim()) {
+      toast({
+        title: "Thiếu thông tin thẻ",
+        description: "Vui lòng nhập đầy đủ số seri và mã thẻ.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSubmittingCard(true);
+    try {
+      const { error } = await supabase.from("topup_requests").insert({
+        user_id: user.id,
+        amount: cardAmount,
+        status: "pending",
+        method: "card",
+        card_type: cardType,
+        card_serial: cardSerial.trim(),
+        card_code: cardCode.trim(),
+      } as any);
+
+      if (error) {
+        toast({
+          title: "Gửi thẻ chưa thành công",
+          description: "Vui lòng chuyển sang trang Nạp thẻ để gửi chi tiết.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      toast({
+        title: "Đã gửi thẻ thành công!",
+        description: "Hệ thống đang kiểm tra và cộng tiền trong giây lát.",
+      });
+      setCardSerial("");
+      setCardCode("");
+    } finally {
+      setSubmittingCard(false);
+    }
+  };
+
+  const scrollRecent = (dir: "left" | "right") => {
+    if (!recentRef.current) return;
+    recentRef.current.scrollBy({
+      left: dir === "left" ? -320 : 320,
+      behavior: "smooth",
+    });
+  };
+
   const giftTabBadge =
     giftEventState === "DISABLED"
       ? t("TẠM ĐÓNG", "PAUSED")
@@ -775,118 +888,547 @@ const Index = () => {
     return grouped;
   }, [products]);
 
-  const isHtmlDescription = useMemo(() => hasHtmlTags(shopDescription), [shopDescription]);
+  const recentProducts = useMemo(() => products.slice(0, 10), [products]);
 
-  const descriptionLines = useMemo(
-    () =>
-      !isHtmlDescription && shopDescription
-        ? shopDescription
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean)
-        : [],
-    [shopDescription, isHtmlDescription]
-  );
+  const isHtmlDescription = useMemo(() => hasHtmlTags(shopDescription), [shopDescription]);
+  const marqueeText = useMemo(() => {
+    const cleaned = shopDescription.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return (
+      cleaned ||
+      "Chào mừng đến với ShopKietZ! Giao dịch tự động 24/7. Bắt buộc quay màn hình khi nhận acc để được hỗ trợ bảo hành nhanh nhất."
+    );
+  }, [shopDescription]);
+
+  const activeSlide = HERO_SLIDES[slideIdx];
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex flex-col">
+      <style>{`
+        @keyframes skz-marquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .skz-marquee-track {
+          display: flex;
+          width: max-content;
+          animation: skz-marquee 26s linear infinite;
+        }
+        .skz-marquee-track:hover {
+          animation-play-state: paused;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+      `}</style>
+
       <WelcomePopup />
       <Header />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 relative z-10">
-        <section
-          aria-label={t("Thông báo cửa hàng", "Store announcement")}
-          className="storefront-announcement relative rounded-xl border border-border bg-card px-5 py-4 shadow-sm"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="space-y-2.5 min-w-0 flex-1">
-              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-primary/15 px-3 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-primary border border-primary/30">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span>{t("ShopKietZ • Giao dịch tự động 24/7", "ShopKietZ • 24/7 Auto Store")}</span>
-              </div>
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-3 sm:px-4 py-5 sm:py-6">
+        {/* 1. HERO 2 CỘT: Banner Slider (trái) + Form Nạp Thẻ Cào Nhanh (phải) */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <div
+            className={`lg:col-span-8 relative rounded-2xl overflow-hidden bg-gradient-to-br ${activeSlide.bg} text-white shadow-sm min-h-[260px] sm:min-h-[305px] flex flex-col justify-between p-6 sm:p-9 transition-all duration-500`}
+          >
+            <div className="relative z-10 space-y-3 max-w-xl">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-sky-100">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                {activeSlide.badge}
+              </span>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black uppercase leading-tight tracking-tight">
+                {activeSlide.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-sky-100/95 leading-relaxed">
+                {activeSlide.subtitle}
+              </p>
+            </div>
 
-              {isHtmlDescription ? (
-                <div
-                  className="text-sm font-bold uppercase leading-relaxed text-foreground sm:text-base"
-                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(shopDescription) }}
-                />
-              ) : descriptionLines.length > 0 ? (
-                <div className="space-y-1 text-sm font-bold uppercase leading-relaxed text-foreground sm:text-base">
-                  {descriptionLines.map((line, idx) => (
-                    <p key={idx}>{renderFormattedLine(line, t)}</p>
+            <div className="relative z-10 flex items-center justify-between gap-4 pt-6">
+              {activeSlide.ctaHref.startsWith("#") ? (
+                <a
+                  href={activeSlide.ctaHref}
+                  className="inline-flex items-center gap-2 rounded-xl bg-white text-blue-700 px-5 py-2.5 text-xs sm:text-sm font-black uppercase shadow-sm hover:bg-sky-50 transition"
+                >
+                  <span>{activeSlide.ctaText}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+              ) : (
+                <Link
+                  to={activeSlide.ctaHref}
+                  className="inline-flex items-center gap-2 rounded-xl bg-white text-blue-700 px-5 py-2.5 text-xs sm:text-sm font-black uppercase shadow-sm hover:bg-sky-50 transition"
+                >
+                  <span>{activeSlide.ctaText}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Slide trước"
+                  onClick={() =>
+                    setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
+                  }
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center transition"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="flex items-center gap-1.5">
+                  {HERO_SLIDES.map((s, idx) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}`}
+                      onClick={() => setSlideIdx(idx)}
+                      className={`h-2 rounded-full transition-all ${
+                        idx === slideIdx ? "w-6 bg-white" : "w-2 bg-white/40"
+                      }`}
+                    />
                   ))}
                 </div>
-              ) : (
-                <p className="text-sm font-bold uppercase leading-relaxed text-foreground sm:text-base">
-                  {t("Đọc", "Read")}{" "}
-                  <a href="/quy-dinh-nap-the" className="text-primary underline underline-offset-2">
-                    {t("chính sách", "policies")}
-                  </a>{" "}
-                  {t("trước khi mua hàng.", "before purchasing.")}
-                </p>
-              )}
+                <button
+                  type="button"
+                  aria-label="Slide tiếp"
+                  onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
+                  className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 flex items-center justify-center transition"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
+          </div>
+
+          <div className="lg:col-span-4 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-xs font-black uppercase text-slate-900">Nạp thẻ cào nhanh</h2>
+                  <p className="text-[10px] font-semibold text-slate-500">Xử lý tự động 24/7</p>
+                </div>
+              </div>
+              <Link to="/nap-ngan-hang" className="text-[11px] font-bold text-blue-600 hover:underline">
+                Nạp QR
+              </Link>
+            </div>
+
+            {!user ? (
+              <div className="p-6 flex-1 flex flex-col items-center justify-center text-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <User className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-extrabold text-slate-900">Chưa đăng nhập</p>
+                  <p className="text-xs text-slate-500">
+                    Đăng nhập để nạp thẻ cào nhanh và nhận tiền tự động vào tài khoản.
+                  </p>
+                </div>
+                <Link
+                  to="/dang-nhap"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 transition"
+                >
+                  <span>Đăng nhập ngay</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleQuickCardSubmit}
+                className="p-4 flex-1 flex flex-col justify-between gap-2.5"
+              >
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600">Loại thẻ</label>
+                    <select
+                      value={cardType}
+                      onChange={(e) => setCardType(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500"
+                    >
+                      {CARD_TYPES.map((ct) => (
+                        <option key={ct} value={ct}>
+                          {ct}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600">Mệnh giá</label>
+                    <select
+                      value={cardAmount}
+                      onChange={(e) => setCardAmount(Number(e.target.value))}
+                      className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500"
+                    >
+                      {CARD_AMOUNTS.map((amt) => (
+                        <option key={amt} value={amt}>
+                          {amt.toLocaleString("vi-VN")} đ
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600">Số Serial</label>
+                  <input
+                    value={cardSerial}
+                    onChange={(e) => setCardSerial(e.target.value)}
+                    placeholder="Nhập số serial thẻ"
+                    className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600">Mã thẻ</label>
+                  <input
+                    value={cardCode}
+                    onChange={(e) => setCardCode(e.target.value)}
+                    placeholder="Nhập mã thẻ cào"
+                    className="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingCard}
+                  className="w-full mt-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 disabled:opacity-50 transition"
+                >
+                  {submittingCard && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{submittingCard ? "Đang gửi..." : "Gửi thẻ ngay"}</span>
+                </button>
+              </form>
+            )}
           </div>
         </section>
 
-        <nav aria-label={t("Lọc theo danh mục", "Filter by category")} className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            aria-pressed={selectedCategory === "all"}
-            onClick={() => setSelectedCategory("all")}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-              selectedCategory === "all"
-                ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                : "border-border bg-card text-foreground hover:border-primary/60 hover:text-primary"
-            }`}
-          >
-            <Package className="h-4 w-4 shrink-0" />
-            <span>{t("Tất cả", "All")}</span>
-          </button>
-          {categories.map((category) => {
-            const isSelected = selectedCategory === category.slug;
-            const isGift = isGiftCategory(category);
-            return (
-              <button
-                key={category.id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setSelectedCategory(category.slug)}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-all sm:text-sm ${
-                  isSelected
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                    : "border-border bg-card text-foreground hover:border-primary/60 hover:text-primary"
-                }`}
-              >
-                <CategoryGiftIcon
-                  imageUrl={category.image_url}
-                  alt=""
-                  imgClassName="h-5 w-5 shrink-0 object-contain"
-                  fallback={
-                    isGift ? (
-                      <Gift className="h-4 w-4 shrink-0" />
-                    ) : (
-                      <Package className="h-4 w-4 shrink-0" />
-                    )
-                  }
-                />
-                <span>{t(category.name)}</span>
-                {isGift && (
-                  <span className="rounded px-1.5 py-0.5 text-[10px] font-black uppercase leading-none bg-primary/20 text-primary">
-                    {giftTabBadge}
-                  </span>
-                )}
-              </button>
+        {/* 2. DẢI CHỮ CHẠY THÔNG BÁO */}
+        <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 shadow-xs flex items-center gap-3 overflow-hidden">
+          <div className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-50 text-blue-600 px-2.5 py-1 text-[11px] font-extrabold uppercase">
+            <Megaphone className="w-3.5 h-3.5" />
+            <span>Thông báo</span>
+          </div>
+          <div className="flex-1 overflow-hidden">
+            {isHtmlDescription ? (
+              <div
+                className="text-xs font-bold text-slate-700 truncate"
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(shopDescription) }}
+              />
+            ) : (
+              <div className="skz-marquee-track text-xs font-bold text-slate-700">
+                <span className="pr-12">{renderFormattedLine(marqueeText, t)}</span>
+                <span className="pr-12">{renderFormattedLine(marqueeText, t)}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 3. KHỐI CẢNH BÁO + 4 BƯỚC BẮT BUỘC */}
+        <section className="rounded-2xl bg-white border border-amber-200 shadow-sm p-4 sm:p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-black uppercase text-slate-900">
+                Bắt buộc quay màn hình liên tục
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Thực hiện đúng 4 bước dưới đây để được bảo hành 100% khi có sự cố tài khoản.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { step: "1", title: "Quay màn hình", desc: "Bật quay video trước khi bấm mua acc", Icon: Video, color: "text-blue-600 bg-blue-50" },
+              { step: "2", title: "Nhận acc", desc: "Lấy thông tin tài khoản tại lịch sử mua", Icon: KeyRound, color: "text-sky-600 bg-sky-50" },
+              { step: "3", title: "Đăng nhập lần đầu", desc: "Kiểm tra đúng mô tả trong video", Icon: CheckCircle2, color: "text-emerald-600 bg-emerald-50" },
+              { step: "4", title: "Xác minh & đổi pass", desc: "Đổi mật khẩu và bật bảo mật ngay", Icon: Lock, color: "text-violet-600 bg-violet-50" },
+            ].map((item) => {
+              const StepIcon = item.Icon;
+              return (
+                <div
+                  key={item.step}
+                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 flex items-start gap-3"
+                >
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${item.color}`}>
+                    <StepIcon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {item.step}. {item.title}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{item.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 4. CAROUSEL ACC VỪA ĐĂNG */}
+        {recentProducts.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <h2 className="text-base sm:text-lg font-black uppercase text-slate-900">
+                  Acc vừa đăng
+                </h2>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Cuộn trái"
+                  onClick={() => scrollRecent("left")}
+                  className="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cuộn phải"
+                  onClick={() => scrollRecent("right")}
+                  className="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={recentRef}
+              className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 scroll-smooth"
+            >
+              {recentProducts.map((p) => {
+                const isSold = p.stock <= 0;
+                return (
+                  <Link
+                    key={p.id}
+                    to={`/san-pham/${p.id}`}
+                    className="w-[230px] sm:w-[250px] shrink-0 rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all flex flex-col"
+                  >
+                    <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-300">
+                          <Package className="w-8 h-8" />
+                        </div>
+                      )}
+                      <span
+                        className={`absolute top-2 left-2 rounded-lg px-2 py-0.5 text-[10px] font-black uppercase ${
+                          isSold ? "bg-slate-800/90 text-white" : "bg-emerald-500 text-white"
+                        }`}
+                      >
+                        {isSold ? "Đã bán" : "Mới mở"}
+                      </span>
+                    </div>
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                      <p className="text-xs font-extrabold text-slate-900 line-clamp-2">
+                        {t(p.name)}
+                      </p>
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <span className="text-sm font-black text-blue-600">
+                          {formatPrice(p.price)}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          Kho: {p.stock}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 5. 4 Ô LỐI TẮT TIỆN ÍCH */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { title: "Robux Auto", desc: "Nạp nhanh giá tốt", href: "/robux-auto", Icon: Coins, color: "bg-amber-100 text-amber-600" },
+            { title: "Acc Siêu Phẩm", desc: "Tuyển chọn chất lượng", href: "#danh-muc-san-pham", Icon: Sparkles, color: "bg-sky-100 text-sky-600" },
+            { title: "Độ Uy Tín", desc: "Bảo hành rõ ràng", href: "/chinh-sach-bao-hanh", Icon: ShieldCheck, color: "bg-emerald-100 text-emerald-600" },
+            { title: "Hỗ Trợ Nhanh", desc: "Tư vấn 24/7", href: "/faq", Icon: Headphones, color: "bg-violet-100 text-violet-600" },
+          ].map((item) => {
+            const ItemIcon = item.Icon;
+            const inner = (
+              <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs hover:border-blue-400 transition-all flex items-center gap-3.5 h-full">
+                <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${item.color}`}>
+                  <ItemIcon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{item.desc}</p>
+                </div>
+              </div>
+            );
+            return item.href.startsWith("#") ? (
+              <a key={item.title} href={item.href}>
+                {inner}
+              </a>
+            ) : (
+              <Link key={item.title} to={item.href}>
+                {inner}
+              </Link>
             );
           })}
-        </nav>
+        </section>
 
+        {/* 6. BANNER CỘNG ĐỒNG DISCORD */}
+        <section className="rounded-2xl bg-gradient-to-r from-[#5865F2] via-[#6d28d9] to-[#4f46e5] p-5 sm:p-7 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+              <MessageCircle className="w-6 h-6" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-black uppercase tracking-tight">
+                Tham gia cộng đồng Roblox (Discord)
+              </h2>
+              <p className="text-xs sm:text-sm text-indigo-100 mt-0.5">
+                Nhận thông báo acc mới về kho, săn sự kiện và hỗ trợ trực tiếp từ Admin.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://discord.gg/shopkietz"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white text-[#5865F2] px-5 py-3 text-xs sm:text-sm font-black uppercase shadow-sm hover:bg-indigo-50 transition"
+          >
+            <span>Tham gia ngay</span>
+            <ArrowRight className="w-4 h-4" />
+          </a>
+        </section>
+
+        {/* 7. LƯỚI DANH MỤC 4 CỘT */}
+        <section id="danh-muc-san-pham" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-black uppercase text-slate-900">
+              Danh mục sản phẩm
+            </h2>
+            <span className="text-xs font-bold text-slate-500">
+              {categories.length} danh mục
+            </span>
+          </div>
+
+          <nav aria-label={t("Lọc theo danh mục", "Filter by category")} className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={selectedCategory === "all"}
+              onClick={() => setSelectedCategory("all")}
+              className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors ${
+                selectedCategory === "all"
+                  ? "border-blue-600 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-xs"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-600"
+              }`}
+            >
+              <Package className="h-3.5 w-3.5 shrink-0" />
+              <span>{t("Tất cả", "All")}</span>
+            </button>
+            {categories.map((category) => {
+              const isSelected = selectedCategory === category.slug;
+              const isGift = isGiftCategory(category);
+              return (
+                <button
+                  key={category.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedCategory(category.slug)}
+                  className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
+                    isSelected
+                      ? "border-blue-600 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-600"
+                  }`}
+                >
+                  <CategoryGiftIcon
+                    imageUrl={category.image_url}
+                    alt=""
+                    imgClassName="h-4 w-4 shrink-0 object-contain"
+                    fallback={
+                      isGift ? (
+                        <Gift className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Package className="h-3.5 w-3.5 shrink-0" />
+                      )
+                    }
+                  />
+                  <span>{t(category.name)}</span>
+                  {isGift && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-black uppercase leading-none ${
+                        isSelected
+                          ? "bg-white/25 text-white"
+                          : "bg-blue-50 text-blue-600"
+                      }`}
+                    >
+                      {giftTabBadge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {!loading && categories.length > 0 && selectedCategory === "all" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {categories.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all flex flex-col"
+                >
+                  <div className="aspect-square bg-slate-100 overflow-hidden">
+                    {cat.image_url ? (
+                      <img
+                        src={cat.image_url}
+                        alt={cat.name}
+                        className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-slate-300">
+                        <Package className="w-12 h-12" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <h3 className="text-sm font-black uppercase text-slate-900 text-center line-clamp-2">
+                      {t(cat.name)}
+                    </h3>
+                    <Link
+                      to={`/danh-muc/${cat.slug}`}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs hover:opacity-95 transition"
+                    >
+                      <span>Xem tất cả</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 8. KHU VỰC QUÀ TẶNG & SẢN PHẨM CHI TIẾT */}
         {loading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
           </div>
         ) : categories.length === 0 ? (
-          <p className="py-12 text-center text-muted-foreground">
+          <p className="py-12 text-center text-slate-500">
             {t("Chưa có danh mục nào.", "No categories available.")}
           </p>
         ) : (
@@ -923,24 +1465,24 @@ const Index = () => {
                   <section
                     key={category.id}
                     id={`category-${category.slug}`}
-                    className="rounded-2xl border border-primary/40 bg-card shadow-sm overflow-hidden"
+                    className="rounded-2xl border border-blue-200 bg-white shadow-sm overflow-hidden"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-primary/10 border-b border-border">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 bg-gradient-to-r from-[#0284c7] via-[#1d4ed8] to-[#1e3a8a] text-white">
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 overflow-hidden">
+                        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/25 bg-white/15 overflow-hidden">
                           <CategoryGiftIcon
                             imageUrl={category.image_url}
                             alt={t(category.name)}
                             imgClassName="h-9 w-9 object-contain"
-                            fallback={<Gift className="h-6 w-6 text-primary" />}
+                            fallback={<Gift className="h-6 w-6 text-white" />}
                           />
                         </span>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
                             <Sparkles className="h-3.5 w-3.5 shrink-0" />
                             <span>{t("Sự kiện nhận acc miễn phí", "Free Account Drop")}</span>
                           </div>
-                          <h2 className="truncate text-base sm:text-lg font-black uppercase tracking-wide text-foreground">
+                          <h2 className="truncate text-base sm:text-lg font-black uppercase tracking-wide">
                             {t(category.name)}
                           </h2>
                         </div>
@@ -948,7 +1490,7 @@ const Index = () => {
 
                       <div className="flex flex-wrap items-center gap-2">
                         {giftEventState === "ACTIVE" && giftHourlyLimitActive && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/15 px-3 py-1 text-[11px] font-extrabold uppercase text-primary">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
                             <Layers className="h-3.5 w-3.5" />
                             <span>
                               {giftLoading
@@ -960,11 +1502,11 @@ const Index = () => {
                             </span>
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-extrabold uppercase text-foreground">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
                           <Package className="h-3.5 w-3.5" />
                           <span>{t(`Tổng kho: ${giftAvailable}`, `Stock: ${giftAvailable}`)}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-extrabold uppercase text-foreground">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase text-white">
                           <Clock className="h-3.5 w-3.5" />
                           <span className="font-mono">
                             {giftEventState === "UPCOMING"
@@ -977,11 +1519,11 @@ const Index = () => {
                       </div>
                     </div>
 
-                    <div className="p-3 sm:p-4 space-y-4">
-                      <div className="rounded-xl border border-border bg-background/60 p-4 sm:p-5 space-y-4">
+                    <div className="p-4 sm:p-5 space-y-4">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                           <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                            <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/15 text-primary overflow-hidden">
+                            <div className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-600 overflow-hidden">
                               <CategoryGiftIcon
                                 imageUrl={category.image_url}
                                 alt={t(category.name)}
@@ -990,10 +1532,10 @@ const Index = () => {
                               />
                             </div>
                             <div className="space-y-1.5 min-w-0 flex-1">
-                              <h3 className="text-base sm:text-lg font-black text-foreground">
+                              <h3 className="text-base sm:text-lg font-black text-slate-900">
                                 {t(giftSettings.title)}
                               </h3>
-                              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
                                 {giftEventState === "DISABLED"
                                   ? t("Chương trình hiện đang tạm dừng.", "Event is temporarily paused.")
                                   : giftEventState === "UPCOMING" && giftSettings.starts_at
@@ -1006,21 +1548,21 @@ const Index = () => {
                               {giftEventState === "ACTIVE" && giftHourlyLimitActive && !giftSetupPending && (
                                 <div className="max-w-md pt-1 space-y-1">
                                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                                    <span className="text-primary">
+                                    <span className="text-blue-600">
                                       {giftHourlyExhausted
                                         ? t(`Đã phát hết ${giftSettings.hourly_limit}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `Sold out this hour`)
                                         : t(`Còn ${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} khung ${giftCurrentHourLabel || "này"}`, `${giftEffectiveHourlyLeft}/${giftSettings.hourly_limit} left`)}
                                     </span>
                                     {giftNextHourLabel && giftNextHourRemainingSec > 0 && (
-                                      <span className="font-mono text-muted-foreground">
+                                      <span className="font-mono text-slate-500">
                                         {t("Mở đợt mới lúc", "Refills at")} {giftNextHourLabel}
                                       </span>
                                     )}
                                   </div>
-                                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted border border-border">
+                                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                                     <div
                                       className={`h-full rounded-full transition-all duration-500 ${
-                                        giftHourlyExhausted ? "bg-muted-foreground/50" : "bg-primary"
+                                        giftHourlyExhausted ? "bg-slate-400" : "bg-gradient-to-r from-sky-500 to-blue-600"
                                       }`}
                                       style={{ width: `${giftHourlyProgressPct}%` }}
                                     />
@@ -1032,64 +1574,64 @@ const Index = () => {
 
                           <div className="shrink-0 flex sm:flex-col items-stretch gap-2">
                             {giftSetupPending ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-bold text-muted-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
                                 <Gift className="h-4 w-4" />
                                 <span>{t("Đang mở kho quà...", "Preparing pool...")}</span>
                               </button>
                             ) : giftEventState === "DISABLED" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-bold text-muted-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
                                 <Gift className="h-4 w-4" />
                                 <span>{t("Đang tạm dừng", "Paused")}</span>
                               </button>
                             ) : giftEventState === "UPCOMING" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <Clock className="h-4 w-4" />
                                 <span className="font-mono">
                                   {giftStartRemainingSec > 0 ? `${t("Mở sau", "Opens in")} ${formatCountdown(giftStartRemainingSec)}` : t("Sắp mở", "Soon")}
                                 </span>
                               </button>
                             ) : giftEventState === "ENDED" ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-bold text-muted-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
                                 <Gift className="h-4 w-4" />
                                 <span>{t("Đã kết thúc", "Ended")}</span>
                               </button>
                             ) : !user ? (
-                              <Link to="/dang-nhap" className="tm-btn-primary inline-flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wide transition hover:opacity-90">
+                              <Link to="/dang-nhap" className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-5 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 transition">
                                 <KeyRound className="h-4 w-4" />
                                 <span>{t("Đăng nhập nhận quà", "Sign in to Claim")}</span>
                               </Link>
                             ) : giftMaxReached ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-bold text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-700 cursor-not-allowed">
                                 <Check className="h-4 w-4" />
                                 <span>{t("Đã nhận đủ", "Limit reached")}</span>
                               </button>
                             ) : giftAgeRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <ShieldAlert className="h-4 w-4" />
                                 <span className="font-mono">{formatCountdown(giftAgeRemainingSec)}</span>
                               </button>
                             ) : giftRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <Clock className="h-4 w-4" />
                                 <span className="font-mono">{formatCountdown(giftRemainingSec)}</span>
                               </button>
                             ) : giftAvailable <= 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-bold text-muted-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-bold text-slate-500 cursor-not-allowed">
                                 <Package className="h-4 w-4" />
                                 <span>{t("Đang hết acc", "Out of stock")}</span>
                               </button>
                             ) : giftIpDailyExhausted ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <Globe className="h-4 w-4" />
                                 <span className="font-mono">{formatCountdown(giftNextDayRemainingSec)}</span>
                               </button>
                             ) : giftIpRemainingSec > 0 ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <Globe className="h-4 w-4" />
                                 <span className="font-mono">{formatCountdown(giftIpRemainingSec)}</span>
                               </button>
                             ) : giftHourlyExhausted ? (
-                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-muted px-5 py-3 text-xs sm:text-sm font-black text-foreground cursor-not-allowed">
+                              <button type="button" disabled className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 text-xs sm:text-sm font-black text-slate-700 cursor-not-allowed">
                                 <Clock className="h-4 w-4" />
                                 <span className="font-mono">{formatCountdown(giftNextHourRemainingSec)}</span>
                               </button>
@@ -1098,7 +1640,7 @@ const Index = () => {
                                 type="button"
                                 disabled={giftClaiming || giftLoading}
                                 onClick={handleClaimGift}
-                                className="tm-btn-primary inline-flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground px-6 py-3 text-xs sm:text-sm font-black uppercase tracking-wide transition hover:opacity-90 disabled:opacity-60"
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white px-6 py-3 text-xs sm:text-sm font-black uppercase tracking-wide shadow-xs hover:opacity-95 disabled:opacity-60 transition"
                               >
                                 {giftClaiming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
                                 <span>{giftClaiming ? t("Đang mở quà...", "Claiming...") : t("Nhận Acc Miễn Phí Ngay", "Claim Free Account")}</span>
@@ -1108,18 +1650,18 @@ const Index = () => {
                         </div>
 
                         {justClaimed && (
-                          <div className="rounded-xl border border-emerald-500/50 bg-emerald-500/10 p-4 space-y-2">
+                          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-emerald-500">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase text-emerald-700">
                                 <Sparkles className="h-4 w-4" />
                                 {t("Nhận acc thành công!", "Gift Unlocked!")}
                               </span>
-                              <span className="text-[11px] font-semibold text-muted-foreground">
+                              <span className="text-[11px] font-semibold text-emerald-600">
                                 {formatDateTimeVN(justClaimed.claimed_at)}
                               </span>
                             </div>
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                              <code className="flex-1 break-all rounded-lg border border-border bg-card px-3 py-2 text-sm font-bold text-foreground">
+                              <code className="flex-1 break-all rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-bold text-slate-900">
                                 {justClaimed.account_data}
                               </code>
                               <button
@@ -1132,7 +1674,7 @@ const Index = () => {
                               </button>
                             </div>
                             {justClaimed.note && (
-                              <p className="text-xs font-medium text-muted-foreground">
+                              <p className="text-xs font-medium text-emerald-800">
                                 {justClaimed.note}
                               </p>
                             )}
@@ -1140,11 +1682,11 @@ const Index = () => {
                         )}
 
                         {user && giftClaims.length > 0 && (
-                          <div className="border-t border-border pt-3">
+                          <div className="border-t border-slate-200 pt-3">
                             <button
                               type="button"
                               onClick={() => setShowClaimHistory((prev) => !prev)}
-                              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-primary hover:underline"
+                              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-blue-600 hover:underline"
                             >
                               <KeyRound className="h-3.5 w-3.5" />
                               <span>{t(`Quà bạn đã nhận (${giftClaims.length})`, `Your claimed gifts (${giftClaims.length})`)}</span>
@@ -1156,22 +1698,22 @@ const Index = () => {
                                 {giftClaims.map((claim) => (
                                   <div
                                     key={claim.id}
-                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
+                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2"
                                   >
                                     <div className="min-w-0 space-y-0.5">
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-muted-foreground">
-                                        <span className="font-bold text-primary">{claim.title}</span>
+                                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
+                                        <span className="font-bold text-blue-600">{claim.title}</span>
                                         <span>•</span>
                                         <span>{formatDateTimeVN(claim.claimed_at)}</span>
                                       </div>
-                                      <code className="block break-all text-xs font-bold text-foreground">
+                                      <code className="block break-all text-xs font-bold text-slate-900">
                                         {claim.account_data}
                                       </code>
                                     </div>
                                     <button
                                       type="button"
                                       onClick={() => handleCopyGift(claim.id, claim.account_data)}
-                                      className="inline-flex shrink-0 items-center justify-center gap-1 rounded-md border border-border bg-muted px-2.5 py-1.5 text-[11px] font-bold text-foreground hover:bg-muted/80 transition"
+                                      className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 transition"
                                     >
                                       {copiedGiftId === claim.id ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                                       <span>{copiedGiftId === claim.id ? t("Đã copy", "Copied") : "Copy"}</span>
