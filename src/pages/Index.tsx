@@ -521,7 +521,11 @@ const Index = () => {
   useEffect(() => {
     const fetchData = async () => {
       const [productResult, categoryResult, settingResult] = await Promise.all([
-        supabase.from("products").select("*").eq("status", "active").order("created_at", { ascending: false }),
+        supabase
+          .from("products")
+          .select("*")
+          .eq("status", "active")
+          .order("created_at", { ascending: false }),
         supabase
           .from("categories")
           .select("id, name, slug, image_url, sort_order")
@@ -1318,20 +1322,43 @@ const Index = () => {
           </a>
         </section>
 
-        {/* 7. LƯỚI DANH MỤC 4 CỘT (Gom gọn toàn bộ sản phẩm vào trong từng danh mục) */}
+        {/* 7. LƯỚI DANH MỤC NỔI BẬT (Gom gọn toàn bộ sản phẩm vào từng danh mục) */}
         <section id="danh-muc-san-pham" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base sm:text-lg font-black uppercase text-slate-900">
-              Danh mục sản phẩm
-            </h2>
-            <span className="text-xs font-bold text-slate-500">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-xl font-black uppercase tracking-tight text-slate-900">
+                  Danh mục nổi bật
+                </h2>
+                <p className="text-[11px] sm:text-xs font-medium text-slate-500">
+                  Chọn danh mục để xem acc chi tiết &amp; giao dịch tự động 3 giây
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 px-3 py-1 text-[11px] font-extrabold text-blue-600">
+              <Sparkles className="w-3.5 h-3.5" />
               {categories.length} danh mục
             </span>
           </div>
 
           {loading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="rounded-2xl bg-white border border-slate-200 overflow-hidden animate-pulse"
+                >
+                  <div className="aspect-[16/10] bg-slate-200" />
+                  <div className="p-4 space-y-3">
+                    <div className="h-4 bg-slate-200 rounded w-3/4 mx-auto" />
+                    <div className="h-3 bg-slate-100 rounded w-1/2 mx-auto" />
+                    <div className="h-10 bg-slate-200 rounded-xl w-full" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : categories.length === 0 ? (
             <p className="py-12 text-center text-slate-500">
@@ -1340,39 +1367,116 @@ const Index = () => {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {categories.map((cat) => {
-                const count = (productsByCategory[cat.name] || []).length;
+                const catProducts = productsByCategory[cat.name] || [];
+                const totalStock = catProducts.reduce((sum, p) => sum + Math.max(0, p.stock), 0);
+                const minPrice =
+                  catProducts.length > 0
+                    ? Math.min(...catProducts.map((p) => Number(p.price) || 0))
+                    : null;
                 const isGift = isGiftCategory(cat);
-                return (
-                  <Link
-                    key={cat.id}
-                    to={`/danh-muc/${cat.slug}`}
-                    className="group rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xs hover:border-blue-400 hover:shadow-md transition-all flex flex-col"
-                  >
-                    <div className="relative aspect-square bg-slate-100 overflow-hidden">
+                const isAvailable = isGift ? giftAvailable > 0 : totalStock > 0;
+
+                const cardInner = (
+                  <>
+                    <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
                       {cat.image_url ? (
                         <img
                           src={cat.image_url}
                           alt={cat.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-slate-300">
-                          {isGift ? <Gift className="w-12 h-12" /> : <Package className="w-12 h-12" />}
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-300">
+                          {isGift ? (
+                            <Gift className="w-12 h-12 text-blue-300" />
+                          ) : (
+                            <Package className="w-12 h-12" />
+                          )}
                         </div>
                       )}
-                      <span className="absolute top-2.5 right-2.5 rounded-lg bg-slate-900/80 backdrop-blur-xs px-2.5 py-1 text-[10px] font-black uppercase text-white">
-                        {isGift ? giftTabBadge : `${count} sản phẩm`}
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/55 via-transparent to-transparent" />
+
+                      <span
+                        className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-black uppercase shadow-xs ${
+                          isGift
+                            ? "bg-gradient-to-r from-amber-400 to-orange-500 text-white"
+                            : isAvailable
+                            ? "bg-emerald-500 text-white"
+                            : "bg-slate-800/90 text-slate-200"
+                        }`}
+                      >
+                        {isGift ? (
+                          <>
+                            <Gift className="w-3 h-3" />
+                            <span>Miễn phí</span>
+                          </>
+                        ) : isAvailable ? (
+                          <>
+                            <Sparkles className="w-3 h-3" />
+                            <span>Còn hàng</span>
+                          </>
+                        ) : (
+                          <span>Tạm hết</span>
+                        )}
+                      </span>
+
+                      <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-slate-900/80 backdrop-blur-xs border border-white/15 px-2.5 py-1 text-[10px] font-extrabold text-white">
+                        {isGift ? giftTabBadge : `Kho: ${totalStock} acc`}
                       </span>
                     </div>
+
                     <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                      <h3 className="text-sm font-black uppercase text-slate-900 text-center line-clamp-2">
-                        {t(cat.name)}
-                      </h3>
-                      <div className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 py-2.5 text-xs font-black uppercase text-white shadow-xs group-hover:opacity-95 transition">
-                        <span>Xem tất cả</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                      <div className="space-y-1.5 text-center">
+                        <h3 className="text-sm font-black uppercase text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 min-h-[2.5rem] flex items-center justify-center">
+                          {t(cat.name)}
+                        </h3>
+
+                        {isGift ? (
+                          <p className="text-xs font-extrabold text-amber-600">
+                            Phát miễn phí mỗi giờ
+                          </p>
+                        ) : minPrice !== null ? (
+                          <p className="text-xs font-semibold text-slate-500">
+                            Chỉ từ{" "}
+                            <span className="text-sm font-black text-blue-600">
+                              {formatPrice(minPrice)}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-xs font-medium text-slate-400">
+                            {catProducts.length} sản phẩm
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-black uppercase text-white shadow-xs transition-all ${
+                          isGift
+                            ? "bg-gradient-to-r from-amber-500 to-orange-500 group-hover:opacity-95"
+                            : "bg-gradient-to-r from-sky-500 to-blue-600 group-hover:from-sky-600 group-hover:to-blue-700"
+                        }`}
+                      >
+                        <span>{isGift ? "Săn quà ngay" : "Xem tất cả"}</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                       </div>
                     </div>
+                  </>
+                );
+
+                const cardClass = `group relative rounded-2xl bg-white overflow-hidden shadow-xs hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex flex-col border ${
+                  isGift
+                    ? "border-blue-300 ring-1 ring-blue-100 hover:border-blue-500"
+                    : "border-slate-200 hover:border-blue-400"
+                }`;
+
+                return isGift ? (
+                  <a key={cat.id} href={`#category-${cat.slug}`} className={cardClass}>
+                    {cardInner}
+                  </a>
+                ) : (
+                  <Link key={cat.id} to={`/danh-muc/${cat.slug}`} className={cardClass}>
+                    {cardInner}
                   </Link>
                 );
               })}
@@ -1380,11 +1484,11 @@ const Index = () => {
           )}
         </section>
 
-        {/* 8. SỰ KIỆN NHẬN ACC MIỄN PHÍ MỖI GIỜ (Không xổ sản phẩm thường ra trang chủ) */}
+        {/* 8. SỰ KIỆN NHẬN ACC MIỄN PHÍ MỖI GIỜ */}
         {!loading && giftCategory && (
           <section
             id={`category-${giftCategory.slug}`}
-            className="rounded-2xl border border-blue-200 bg-white shadow-sm overflow-hidden"
+            className="rounded-2xl border border-blue-200 bg-white shadow-sm overflow-hidden scroll-mt-20"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 bg-gradient-to-r from-[#0284c7] via-[#1d4ed8] to-[#1e3a8a] text-white">
               <div className="flex items-center gap-3 min-w-0">
